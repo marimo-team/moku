@@ -6,6 +6,7 @@ import { createRoot } from "react-dom/client";
 
 import { useCatalog } from "./catalog.ts";
 import { EventJson } from "./EventJson.tsx";
+import { HostNotebooks } from "./HostNotebooks.tsx";
 import { HostTimeline } from "./HostTimeline.tsx";
 import { field, modelEvents, modelId, requestId, rpcName, watch } from "./stream.ts";
 
@@ -112,6 +113,7 @@ function Inspector() {
   }, [revision]);
 
   const open = React.useCallback((source: Source) => {
+    setHost(source.host);
     setActive(source);
     setRestore(null);
     try {
@@ -213,7 +215,7 @@ function Inspector() {
       ) : (
         <section aria-label="Capture picker">
           <div className="section-head">
-            <h2>Choose a stream</h2>
+            <h2>Notebooks</h2>
             <button type="button" className="refresh-discovery" onClick={refresh}>
               Refresh hosts
             </button>
@@ -223,6 +225,20 @@ function Inspector() {
               The saved host is unavailable. Select a stream to start a capture.
             </p>
           )}
+          {hosts?.map((entry) => (
+            <HostNotebooks
+              key={JSON.stringify([entry.id, revision])}
+              host={entry}
+              onOpen={(notebook) =>
+                open({
+                  host: entry.id,
+                  notebook: notebook.id,
+                  name: notebook.name,
+                  view: "timeline",
+                })
+              }
+            />
+          ))}
           {hosts?.length === 0 && (
             <p className="empty">Start a local marimo host, then refresh hosts.</p>
           )}

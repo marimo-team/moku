@@ -512,3 +512,56 @@ td.sequence {
   margin: 0;
   font-size: 13px;
 }
+.host-notebooks {
+  max-width: 76rem;
+  margin: 0 0 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  overflow: hidden;
+}
+.host-notebooks h3 {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  background: #f0f0f6;
+  padding: 12px 16px;
+}
+.host-notebooks small {
+  color: var(--muted);
+  font: 12px var(--mono);
+  overflow-wrap: anywhere;
+}
+.host-notebooks ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.host-notebooks li {
+  border-top: 1px solid var(--line);
+}
+.host-notebooks li button {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  flex-wrap: wrap;
+  width: 100%;
+  padding: 14px 16px;
+  background: transparent;
+  border: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.host-notebooks li button span {
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.host-notebooks li button:is(:hover, :focus-visible) {
+  background: #f5f4fa;
+  outline-offset: -2px;
+}
+.host-notebooks p {
+  padding: 12px 16px;
+  margin: 0;
+}

@@ -430,3 +430,85 @@ td.sequence {
   border-width: 2px 2px 0 0;
   transform: rotate(45deg);
 }
+
+.explorer-header {
+  display: block;
+  height: auto;
+  padding: 18px 0 15px;
+}
+.explorer-brand,
+.capture-path,
+.path-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.explorer-brand h1 {
+  margin: 0;
+}
+.capture-path {
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+  font-size: 15px;
+}
+.path-part {
+  display: grid;
+  justify-items: start;
+  gap: 2px;
+  min-width: 0;
+  max-width: 100%;
+  font-family: inherit;
+  font-weight: 500;
+  font-size: 11px;
+  color: var(--muted);
+}
+.path-part small {
+  font-size: inherit;
+}
+.path-part :is(button, select) {
+  appearance: none;
+  field-sizing: content;
+  background: transparent;
+  border: 0;
+  border-radius: 2px;
+  min-height: 0;
+  max-width: min(60vw, 40ch);
+  padding: 3px 0;
+  color: #353258;
+  font:
+    550 15px/1.4 "Inter Variable",
+    system-ui,
+    sans-serif;
+  text-decoration: underline dotted;
+  text-underline-offset: 4px;
+}
+.path-part :is(button, select):hover,
+.path-part :focus-visible {
+  text-decoration-style: solid;
+}
+.path-part select:disabled {
+  opacity: 0.6;
+  text-decoration: none;
+}
+.capture-path .slash {
+  padding-bottom: 4px;
+}
+.path-actions {
+  align-items: end;
+  margin-left: auto;
+}
+.path-actions button,
+.refresh-discovery {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: white;
+  padding: 7px 12px;
+  font-size: 13px;
+}
+.capture-path p {
+  flex-basis: 100%;
+  margin: 0;
+  font-size: 13px;
+}

@@ -121,66 +121,103 @@ function Inspector() {
     }
   }, []);
   const available = hosts?.find((entry) => entry.id === host);
+  function navigateHost(id: string) {
+    setActive(null);
+    setRestore(null);
+    setHost(id);
+    try {
+      localStorage.removeItem(sourceKey);
+    } catch {
+      // Navigation is still available when storage is disabled.
+    }
+  }
+
   return (
     <main>
-      <header>
-        <span className="mark" aria-hidden="true">
-          ≋
-        </span>
-        <span>Moku</span>
-        <span className="slash">/</span>
-        <h1>Host Stream Explorer</h1>
-      </header>
-      {active ? (
-        <>
-          <div className="sources">
-            <button type="button" onClick={() => setActive(null)}>
-              Change source
+      <header className="explorer-header">
+        <div className="explorer-brand">
+          <span className="mark" aria-hidden="true">
+            ≋
+          </span>
+          <span>Moku</span>
+          <span className="slash" aria-hidden="true">
+            /
+          </span>
+          <h1>Host Stream Explorer</h1>
+        </div>
+        <nav className="capture-path" aria-label="Capture path">
+          <div className="path-part">
+            <small>Location</small>
+            <button type="button" onClick={() => navigateHost("")}>
+              Home
             </button>
-            <span>
-              {available?.name ?? active.host} /{" "}
-              {active.name ?? active.notebook ?? "Host catalog"}
-            </span>
-            {active.notebook !== null && (
-              <ViewPicker
-                view={active.view}
-                onChange={(view) => open({ ...active, view })}
-              />
-            )}
           </div>
-          {active.view === "widgets" && active.notebook !== null ? (
-            <Timeline host={active.host} notebook={active.notebook} />
+          <span className="slash" aria-hidden="true">
+            /
+          </span>
+          <label className="path-part">
+            <span id="host-label">Host</span>
+            <select
+              aria-labelledby="host-label"
+              value={available?.id ?? ""}
+              onChange={(event) => navigateHost(event.target.value)}
+            >
+              <option value="">Select host</option>
+              {hosts?.map((entry) => (
+                <option key={entry.id} value={entry.id}>
+                  {hosts.some(
+                    (other) => other.id !== entry.id && other.name === entry.name,
+                  )
+                    ? entry.name + " · " + new URL(entry.url).host
+                    : entry.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <span className="slash" aria-hidden="true">
+            /
+          </span>
+          {available ? (
+            <NotebookPath
+              key={available.id}
+              host={available.id}
+              active={active}
+              restore={restore}
+              onOpen={open}
+            />
           ) : (
-            <HostTimeline host={active.host} notebook={active.notebook} />
-          )}
-        </>
-      ) : (
-        <section aria-label="Capture picker">
-          <h2 className="section-head">Choose a stream</h2>
-          <div className="sources">
-            <label>
-              <span id="host-label">Host</span>
-              <select
-                aria-labelledby="host-label"
-                value={available?.id ?? ""}
-                onChange={(event) => {
-                  setHost(event.target.value);
-                  setRestore(null);
-                }}
-              >
-                <option value="">Select a host</option>
-                {hosts?.map((entry) => (
-                  <option key={entry.id} value={entry.id}>
-                    {entry.name} · {new URL(entry.url).host}
-                  </option>
-                ))}
+            <label className="path-part">
+              Notebook
+              <select aria-label="Notebook" disabled>
+                <option>Select notebook</option>
               </select>
             </label>
-            <button type="button" onClick={refresh}>
+          )}
+        </nav>
+      </header>
+      {error && <p role="alert">{error}</p>}
+      {active ? (
+        active.view === "widgets" && active.notebook !== null ? (
+          <Timeline
+            key={JSON.stringify([active.host, active.notebook])}
+            host={active.host}
+            notebook={active.notebook}
+          />
+        ) : (
+          <HostTimeline
+            key={JSON.stringify([active.host, active.notebook])}
+            host={active.host}
+            notebook={active.notebook}
+          />
+        )
+      ) : (
+        <section aria-label="Capture picker">
+          <div className="section-head">
+            <h2>Choose a stream</h2>
+            <button type="button" className="refresh-discovery" onClick={refresh}>
               Refresh hosts
             </button>
           </div>
-          {error && <p role="alert">{error}</p>}
           {hosts && restore && !available && (
             <p role="status">
               The saved host is unavailable. Select a stream to start a capture.
@@ -189,71 +226,80 @@ function Inspector() {
           {hosts?.length === 0 && (
             <p className="empty">Start a local marimo host, then refresh hosts.</p>
           )}
-          {available && (
-            <CapturePicker
-              key={available.id}
-              host={available.id}
-              restore={restore}
-              onOpen={open}
-            />
-          )}
         </section>
       )}
     </main>
   );
 }
 
-function CapturePicker({
+function NotebookPath({
   host,
+  active,
   restore,
   onOpen,
 }: {
   host: string;
+  active: Source | null;
   restore: Source | null;
   onOpen: (source: Source) => void;
 }) {
   const { notebooks, error } = useCatalog(host);
   const [choice, choose] = React.useState("");
-  const [view, setView] = React.useState<View>("timeline");
-  const notebook = notebooks?.find((entry) => entry.id === choice);
+  const [draftView, setView] = React.useState<View>("timeline");
+  const value = active ? (active.notebook ?? "") : choice;
+  const notebook = notebooks?.find((entry) => entry.id === value);
   const restoredName = notebooks?.find((entry) => entry.id === restore?.notebook)?.name;
   const canRestore =
     restore && (restore.notebook === null || restoredName !== undefined);
   React.useEffect(() => {
     if (canRestore && restore) onOpen({ ...restore, name: restoredName });
   }, [canRestore, restore, restoredName, onOpen]);
+  function source(id: string, view: View): Source {
+    return {
+      host,
+      notebook: id || null,
+      name: notebooks?.find((entry) => entry.id === id)?.name,
+      view: id ? view : "timeline",
+    };
+  }
+
   return (
     <>
-      <div className="sources">
-        <label>
-          <span id="stream-label">Stream</span>
-          <select
-            aria-labelledby="stream-label"
-            value={notebook?.id ?? ""}
-            onChange={(event) => choose(event.target.value)}
-          >
-            <option value="">Host catalog</option>
-            {notebooks?.map((entry) => (
-              <option key={entry.id} value={entry.id}>
-                {entry.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {notebook && <ViewPicker view={view} onChange={setView} />}
-        <button
-          type="button"
-          onClick={() =>
-            onOpen({
-              host,
-              notebook: notebook?.id ?? null,
-              name: notebook?.name,
-              view: notebook ? view : "timeline",
-            })
-          }
+      <label className="path-part">
+        <span id="notebook-label">Notebook</span>
+        <select
+          aria-labelledby="notebook-label"
+          value={value}
+          onChange={(event) => {
+            const id = event.target.value;
+            choose(id);
+            if (active) onOpen(source(id, active.view));
+          }}
         >
-          Start capture
-        </button>
+          <option value="">Host catalog</option>
+          {value && !notebook && <option value={value}>{active?.name ?? value}</option>}
+          {notebooks?.map((entry) => (
+            <option key={entry.id} value={entry.id}>
+              {entry.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="path-actions">
+        {value && (
+          <ViewPicker
+            view={active?.view ?? draftView}
+            onChange={(view) => {
+              setView(view);
+              if (active) onOpen({ ...active, view });
+            }}
+          />
+        )}
+        {!active && (
+          <button type="button" onClick={() => onOpen(source(value, draftView))}>
+            Start capture
+          </button>
+        )}
       </div>
       {restore && notebooks && !canRestore && (
         <p role="status">

@@ -42,6 +42,16 @@ Vitest.test(
       Vitest.expect(String(fetch.mock.calls[0]?.[0])).toBe(
         "http://localhost/api/hosts/my%20host/notebooks/a%2Fb/events",
       );
+      await capture(
+        "my host",
+        null,
+        new AbortController().signal,
+        () => {},
+        () => {},
+      );
+      Vitest.expect(String(fetch.mock.calls[1]?.[0])).toBe(
+        "http://localhost/api/hosts/my%20host/events",
+      );
       Vitest.expect(rows.map((r) => r.frame)).toEqual(frames);
       Vitest.expect(rows.map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6]);
       Vitest.expect(rows.map((r) => r.delivery)).toEqual([
@@ -67,7 +77,7 @@ Vitest.test(
       data: unknown,
       delivery: CaptureRow["delivery"] = "Snapshot",
     ): CaptureRow => ({
-      seq,
+      seq: seq + 20,
       frame: { event, data },
       delivery,
     });

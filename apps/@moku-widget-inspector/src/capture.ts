@@ -21,18 +21,18 @@ function isFrame(value: unknown): value is Client.Frame {
   );
 }
 
-/** Follow one unfiltered subscription through the authenticated local proxy. */
+/** Follow a notebook stream, or the host catalog when notebook is null. */
 export async function capture(
   host: string,
-  notebook: string,
+  notebook: string | null,
   signal: AbortSignal,
   receive: (row: CaptureRow) => void,
   open: () => void,
 ) {
-  const url = new URL(
-    `/api/hosts/${encodeURIComponent(host)}/notebooks/${encodeURIComponent(notebook)}/events`,
-    location.origin,
-  );
+  const path = `/api/hosts/${encodeURIComponent(host)}`;
+  const source =
+    notebook === null ? path : `${path}/notebooks/${encodeURIComponent(notebook)}`;
+  const url = new URL(`${source}/events`, location.origin);
   let seq = 0;
   let delivery: CaptureRow["delivery"] = "Snapshot";
   await Client.sse(url)(
@@ -57,13 +57,15 @@ export function outputExecution(rows: readonly CaptureRow[], output: CaptureRow)
   const ownsOutput = (row: CaptureRow) =>
     row.frame.event === "execution" &&
     field(field(row.frame.data, "execution"), "id") === id;
-  for (let index = output.seq - 2; index >= 0; index--) {
+  const position = rows.findIndex((row) => row.seq === output.seq);
+  if (position === -1) return;
+  for (let index = position - 1; index >= 0; index--) {
     const row = rows[index];
     if (!row || row.frame.event === "reset") break;
     if (ownsOutput(row)) return row;
   }
   if (output.delivery === "Snapshot") {
-    for (const row of rows.slice(output.seq)) {
+    for (const row of rows.slice(position + 1)) {
       if (row.frame.event === "ready" || row.frame.event === "reset") break;
       if (ownsOutput(row)) return row;
     }

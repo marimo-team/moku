@@ -1,0 +1,65 @@
+.host-timeline .section-head {
+  justify-content: flex-start;
+}
+.host-timeline h2 {
+  margin-right: auto;
+}
+.host-timeline .reconnect,
+.capture-count button,
+.connection-toggle {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.capture-count {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.frame-ledger {
+  position: relative;
+  min-width: 0;
+}
+.connection-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.connection-heading small {
+  color: var(--muted);
+  font-weight: 400;
+}
+.connection-toggle {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border-radius: 0;
+}
+@media (min-width: 821px) {
+  .host-timeline .panels {
+    grid-template-columns: minmax(0, 2fr) minmax(275px, 1fr);
+  }
+}
+.tl-detail > button {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 5px 9px;
+  margin: 9px 0 0 12px;
+  background: white;
+  font-size: 12px;
+}
+.tl-detail > span {
+  display: inline-block;
+  margin: 9px 0 0 12px;
+  font-size: 12px;
+  color: var(--muted);
+}

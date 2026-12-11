@@ -1,118 +1,186 @@
-/** Inspect frames received from one stock notebook stream. @module */
+/** Explore unfiltered frames from a single host catalog or notebook. @module */
 import * as React from "react";
 
-import { capture, type CaptureRow, outputExecution } from "./capture.ts";
-import { field } from "./stream.ts";
+import { outputExecution } from "./capture.ts";
+import { type Facets, matchesFilters } from "./timeline.ts";
+import { TimelineFilters } from "./TimelineFilters.tsx";
+import {
+  TimelineDetail,
+  TimelineEdges,
+  TimelineRows,
+  useTimelineLinks,
+} from "./TimelineRows.tsx";
+import { useCapture } from "./useCapture.ts";
 
-function summary({ frame }: CaptureRow) {
-  const value = field(frame.data, frame.event);
-  const text =
-    field(field(value, "media"), "mimetype") ??
-    field(value, "cell_id") ??
-    field(value, "name") ??
-    field(value, "id");
-  return typeof text === "string" ? text : "—";
-}
+import "./host-timeline.css";
 
-/** Keep the direct capture scoped to the selected notebook for this page session. */
-export function HostTimeline({ host, notebook }: { host: string; notebook: string }) {
-  const [rows, setRows] = React.useState<CaptureRow[]>([]);
-  const [selected, select] = React.useState<number | null>(null);
-  const [status, setStatus] = React.useState("Connecting");
-  const table = React.useRef<HTMLTableElement>(null);
-  React.useEffect(() => {
-    const controller = new AbortController();
-    void capture(
-      host,
-      notebook,
-      controller.signal,
-      (row) => setRows((previous) => [...previous, row]),
-      () => setStatus("Connected"),
-    ).then(
-      () => {
-        if (!controller.signal.aborted) setStatus("Connection ended");
-      },
-      (error: unknown) => {
-        if (!controller.signal.aborted) setStatus(String(error));
-      },
+/** Display the selected source's current connection above its earlier connections. */
+export function HostTimeline({
+  host,
+  notebook,
+}: {
+  host: string;
+  notebook: string | null;
+}) {
+  const { connections, reconnect } = useCapture(host, notebook);
+  const [selection, select] = React.useState<number | null>(null);
+  const [expanded, setExpanded] = React.useState<ReadonlySet<number>>(new Set());
+  const [query, setQuery] = React.useState("");
+  const [facets, setFacets] = React.useState<Facets>(new Map());
+  const links = useTimelineLinks();
+  const scroll = React.useRef<HTMLDivElement>(null);
+  const jumpTarget = React.useRef<number | null>(null);
+
+  const rows = React.useMemo(() => connections.flatMap((c) => c.rows), [connections]);
+  const groups = React.useMemo(
+    () =>
+      connections.map((connection) => ({
+        connection,
+        visible: connection.rows.filter((row) => matchesFilters(row, query, facets)),
+      })),
+    [connections, query, facets],
+  );
+  const visible = React.useMemo(() => groups.flatMap((g) => g.visible), [groups]);
+  const latest = connections[0];
+  const active =
+    selection === null
+      ? groups[0]?.visible.at(-1)
+      : (visible.find((r) => r.seq === selection) ?? visible[0]);
+  const owner =
+    active &&
+    connections.find(
+      (c) =>
+        active.seq >= (c.rows[0]?.seq ?? Infinity) &&
+        active.seq <= (c.rows.at(-1)?.seq ?? -Infinity),
     );
-    return () => controller.abort();
-  }, [host, notebook]);
+  const execution = owner && active && outputExecution(owner.rows, active);
 
-  const active = selected === null ? rows.at(-1) : rows[selected - 1];
-  const execution = active && outputExecution(rows, active);
+  function jump(seq: number) {
+    const group = groups.find((g) => g.connection.rows.some((row) => row.seq === seq));
+    if (!group) return;
+    if (!group.visible.some((row) => row.seq === seq)) {
+      setQuery("");
+      setFacets(new Map());
+    }
+    setExpanded((previous) => new Set(previous).add(group.connection.id));
+    jumpTarget.current = seq;
+    select(seq);
+  }
+  React.useLayoutEffect(() => {
+    if (jumpTarget.current === null) return;
+    const button = scroll.current?.querySelector<HTMLElement>(
+      `#frame-${jumpTarget.current}`,
+    );
+    if (button) {
+      button.focus({ preventScroll: true });
+      button.scrollIntoView({ block: "nearest", inline: "nearest" });
+      jumpTarget.current = null;
+    }
+  });
+
   return (
-    <section>
+    <section className="host-timeline" aria-label="Timeline">
       <div className="section-head">
         <h2>Timeline</h2>
-        <span className="status" data-live={status === "Connected"}>
-          {status} · {rows.length} frames
+        <span className="status" data-live={latest?.status === "Connected"}>
+          {latest?.status ?? "Connecting"}
         </span>
+        <button
+          className="reconnect"
+          onClick={() => {
+            select(null);
+            setExpanded(new Set());
+            links.hover(null);
+            reconnect();
+          }}
+        >
+          Reconnect
+        </button>
+      </div>
+      <TimelineFilters
+        rows={rows}
+        query={query}
+        onQuery={setQuery}
+        facets={facets}
+        onFacets={setFacets}
+      />
+      <div className="capture-count">
+        {visible.length} of {rows.length} frames
+        {links.pinned && (
+          <button onClick={() => links.pin(null)}>
+            Unpin {links.pinned.type} {links.pinned.id}
+          </button>
+        )}
       </div>
       <div className="panels">
-        <div className="scroll">
-          <table ref={table}>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Event</th>
-                <th>Summary</th>
-                <th>Delivery</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((row) => (
-                <tr
-                  key={row.seq}
-                  data-selected={row.seq === active?.seq}
-                  onClick={() => select(row.seq)}
-                >
-                  <td>{row.seq}</td>
-                  <td>
+        <div className="frame-ledger">
+          <div className="scroll" ref={scroll}>
+            {groups.map(({ connection, visible: matching }, index) => {
+              const open = !index || expanded.has(connection.id);
+              const label = `Connection ${connection.id} · ${connection.started.toLocaleTimeString()} · ${matching.length} frames`;
+              return (
+                <React.Fragment key={connection.id}>
+                  {index === 1 && <h3 className="connection-heading">History</h3>}
+                  {index === 0 ? (
+                    <h3 className="connection-heading">
+                      Latest connection <small>{label}</small>
+                    </h3>
+                  ) : (
                     <button
-                      className="event"
-                      data-event={row.frame.event}
-                      id={`frame-${row.seq}`}
+                      className="connection-toggle"
+                      data-connection-start={connection.rows[0]?.seq}
+                      data-connection-end={connection.rows.at(-1)?.seq}
+                      aria-expanded={open}
+                      onClick={() =>
+                        setExpanded((previous) => {
+                          const next = new Set(previous);
+                          if (next.has(connection.id)) next.delete(connection.id);
+                          else next.add(connection.id);
+                          return next;
+                        })
+                      }
                     >
-                      {row.frame.event}
+                      {open ? "▾" : "▸"} {label}
                     </button>
-                  </td>
-                  <td>{summary(row)}</td>
-                  <td>{row.delivery}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <aside>
-          <div className="detail-head">
-            <h3>Event JSON</h3>
-            <span>{active && `#${active.seq}`}</span>
+                  )}
+                  {open &&
+                    (matching.length ? (
+                      <TimelineRows
+                        rows={matching}
+                        selected={active}
+                        query={query}
+                        links={links}
+                        onSelect={select}
+                      />
+                    ) : (
+                      <p className="empty">
+                        {connection.rows.length
+                          ? "No matching frames."
+                          : "No frames received."}
+                      </p>
+                    ))}
+                </React.Fragment>
+              );
+            })}
           </div>
-          {active?.frame.event === "output" && (
-            <div className="sources">
-              {execution ? (
-                <button
-                  onClick={() => {
-                    select(execution.seq);
-                    table.current
-                      ?.querySelector<HTMLButtonElement>(`#frame-${execution.seq}`)
-                      ?.focus();
-                  }}
-                >
-                  Show execution #{execution.seq}
-                </button>
-              ) : (
-                <span>Execution unavailable in this capture.</span>
-              )}
-            </div>
-          )}
-          <pre>
-            {active
-              ? JSON.stringify(active.frame, null, 2)
-              : "Waiting for the notebook stream…"}
-          </pre>
-        </aside>
+          <TimelineEdges
+            rows={visible}
+            scrollRef={scroll}
+            links={links}
+            onJump={jump}
+          />
+        </div>
+        <TimelineDetail row={active} query={query} links={links}>
+          {active?.frame.event === "output" &&
+            (execution ? (
+              <button onClick={() => jump(execution.seq)}>
+                Show execution #{execution.seq}
+              </button>
+            ) : (
+              <span>Execution unavailable in this connection.</span>
+            ))}
+          {active && <button onClick={() => jump(active.seq)}>Show in timeline</button>}
+        </TimelineDetail>
       </div>
     </section>
   );

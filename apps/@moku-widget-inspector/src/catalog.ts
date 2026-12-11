@@ -6,13 +6,14 @@ import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity";
 import * as React from "react";
 
 interface Catalog {
-  readonly notebooks: readonly Host.State["notebooks"][string][];
+  /** Undefined until the host finishes its first catalog snapshot. */
+  readonly notebooks?: readonly Host.State["notebooks"][string][];
   readonly error?: string;
 }
 
 /** Subscribe to Moku's notebook catalog through the authenticated same-origin proxy. */
 export function useCatalog(hostId: string): Catalog {
-  const [catalog, setCatalog] = React.useState<Catalog>({ notebooks: [] });
+  const [catalog, setCatalog] = React.useState<Catalog>({});
   React.useEffect(() => {
     const observe = Effect.gen(function* () {
       const host = yield* Host.make({

@@ -4,22 +4,56 @@ import * as React from "react";
 
 import { modelPayload } from "./stream.ts";
 
+interface JsonPresentation {
+  text: (value: string) => React.ReactNode;
+  reference: (path: readonly (string | number)[], value: string) => React.ReactNode;
+}
+
 function JsonValue({
   value,
-  depth,
+  path,
   label,
+  presentation,
   identityOwner,
   isModelId = false,
 }: {
   value: unknown;
-  depth: number;
+  path: readonly (string | number)[];
+  presentation?: JsonPresentation;
   label: string;
   identityOwner: unknown;
   isModelId?: boolean;
 }) {
-  const [expanded, setExpanded] = React.useState(true);
+  const longValue = presentation && typeof value === "string" && value.length > 600;
+  const [expanded, setExpanded] = React.useState(!longValue);
+  const depth = path.length;
+  const text = (value: string) => (presentation ? presentation.text(value) : value);
   if (value === null || typeof value !== "object") {
+    if (presentation && typeof value === "string") {
+      const link = presentation.reference(path, value);
+      if (link) return link;
+      if (longValue) {
+        return (
+          <>
+            <button
+              className="json-fold"
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded
+                ? "Collapse value"
+                : `Show ${value.length.toLocaleString()} characters`}
+            </button>
+            {expanded && (
+              <span className="json-string">{text(JSON.stringify(value))}</span>
+            )}
+          </>
+        );
+      }
+    }
     if (
+      !presentation &&
       (isModelId || (depth === 2 && label === "request_id")) &&
       typeof value === "string" &&
       value
@@ -42,7 +76,7 @@ function JsonValue({
         : typeof value === "number"
           ? "number"
           : "literal";
-    return <span className={`json-${kind}`}>{JSON.stringify(value)}</span>;
+    return <span className={`json-${kind}`}>{text(JSON.stringify(value))}</span>;
   }
 
   const array = Array.isArray(value);
@@ -76,7 +110,7 @@ function JsonValue({
               {"\n" + indent + "  "}
               {!array && (
                 <>
-                  <span className="json-key">{JSON.stringify(key)}</span>
+                  <span className="json-key">{text(JSON.stringify(key))}</span>
                   {": "}
                 </>
               )}
@@ -84,7 +118,8 @@ function JsonValue({
                 value={child}
                 identityOwner={identityOwner}
                 isModelId={value === identityOwner && key === "id"}
-                depth={depth + 1}
+                path={[...path, array ? index : key]}
+                presentation={presentation}
                 label={array ? `${label}[${key}]` : key}
               />
               {index < entries.length - 1 && ","}
@@ -98,13 +133,20 @@ function JsonValue({
 }
 
 /** Display the full event on selection and let the reader fold individual branches. */
-export const EventJson = React.memo(function EventJson({ frame }: { frame: Frame }) {
+export const EventJson = React.memo(function EventJson({
+  frame,
+  presentation,
+}: {
+  frame: Frame;
+  presentation?: JsonPresentation;
+}) {
   return (
     <code>
       <JsonValue
         value={frame}
         identityOwner={modelPayload(frame)}
-        depth={0}
+        path={[]}
+        presentation={presentation}
         label="event envelope"
       />
     </code>

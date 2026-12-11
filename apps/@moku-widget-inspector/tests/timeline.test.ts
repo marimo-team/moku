@@ -3,6 +3,7 @@ import * as Vitest from "vite-plus/test";
 import type { CaptureRow } from "../src/capture.ts";
 import {
   describeRow,
+  groupTraces,
   matchesFilters,
   searchSummary,
   type Facets,
@@ -112,5 +113,40 @@ Vitest.test(
       );
     }
     Vitest.expect(searchSummary(result, "[total]")).toContain("[Total]");
+  },
+);
+
+Vitest.test(
+  "groups interleaved requests on one model without losing their original frame positions",
+  () => {
+    const message = (seq: number, id: string) => ({
+      ...row("model.message", { request_id: id, message: { id: "table" } }),
+      seq,
+    });
+    const members = [
+      message(12, "a"),
+      { ...row("ready", {}), seq: 9 },
+      message(10, "a"),
+      message(11, "b"),
+    ];
+    const requests = groupTraces(members, "request");
+    Vitest.expect(
+      [...requests].map(([id, group]) => [id, group.map((frame) => frame.seq)]),
+    ).toEqual([
+      ["a", [10, 12]],
+      ["b", [11]],
+      [null, [9]],
+    ]);
+    Vitest.expect(
+      groupTraces(members, "model")
+        .get("table")
+        ?.map((frame) => frame.seq),
+    ).toEqual([10, 11, 12]);
+    const doc = row("document", { document: { order: ["A", "B", "A"] } });
+    const cells = groupTraces([doc], "cell");
+    Vitest.expect([...cells]).toEqual([
+      ["A", [doc]],
+      ["B", [doc]],
+    ]);
   },
 );

@@ -63,3 +63,75 @@
   font-size: 12px;
   color: var(--muted);
 }
+.capture-views,
+.trace-axis,
+.trace-members,
+.trace-group h3 {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.capture-views {
+  justify-content: center;
+  margin: 12px auto;
+}
+.trace-axis {
+  padding: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.trace-axis span,
+.trace-help,
+.trace-group small {
+  color: var(--muted);
+  font-size: 13px;
+}
+.trace-help {
+  margin: 0 0 12px;
+}
+.trace-browser {
+  min-width: 0;
+}
+.trace-groups {
+  padding: 12px;
+}
+.trace-group {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 12px;
+}
+.trace-group + .trace-group {
+  margin-top: 8px;
+}
+.trace-group h3 {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+}
+.trace-group .tl-ref {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.trace-group small {
+  font-weight: normal;
+}
+.capture-views button,
+.trace-axis button,
+.trace-members button {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  padding: 5px 9px;
+  font-size: 13px;
+}
+.trace-members button {
+  font: 12px var(--mono);
+}
+.trace-members [data-trace-match="true"] {
+  background: #e5eff9;
+}
+:is(.capture-views, .trace-axis, .trace-members) button[aria-pressed="true"] {
+  border-color: #7663aa;
+  background: #eceafb;
+  color: #353258;
+}

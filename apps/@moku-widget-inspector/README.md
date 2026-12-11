@@ -12,4 +12,6 @@ Open the authenticated link printed by Vite. Home lists notebooks by host. Selec
 
 Search event names, IDs and JSON across the capture. Check several values in one filter field to include any of them. Selecting another field narrows the result. Hover a typed ID to see related frames, or pin it to keep those frames highlighted while you inspect other rows.
 
+Switch to **Traces** to group the filtered capture by execution, request, cell, run or model ID. Frames without the chosen ID have their own group. Select a frame to inspect its JSON, then use **Show in timeline** to jump to its original position, including in an earlier connection. The explorer remembers the last view.
+
 Reconnect starts a fresh snapshot and moves the previous connection into collapsed history. The tab keeps frames for each source you have opened. Refresh restores the source and starts a new capture when that source is still available.

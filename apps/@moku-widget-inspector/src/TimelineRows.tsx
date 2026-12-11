@@ -33,7 +33,8 @@ export function useTimelineLinks() {
 
 type Links = ReturnType<typeof useTimelineLinks>;
 
-function IdLink({
+/** Highlight or pin a typed protocol ID across capture views. */
+export function IdLink({
   identity,
   links,
   query,

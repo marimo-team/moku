@@ -10,6 +10,7 @@ import {
   TimelineRows,
   useTimelineLinks,
 } from "./TimelineRows.tsx";
+import { Traces } from "./Traces.tsx";
 import { useCapture } from "./useCapture.ts";
 
 import "./host-timeline.css";
@@ -22,6 +23,23 @@ export function HostTimeline({
   host: string;
   notebook: string | null;
 }) {
+  const [view, setView] = React.useState<"Timeline" | "Traces">(() => {
+    try {
+      return localStorage.getItem("moku.stream-explorer.view") === "Traces"
+        ? "Traces"
+        : "Timeline";
+    } catch {
+      return "Timeline";
+    }
+  });
+  function show(next: typeof view) {
+    setView(next);
+    try {
+      localStorage.setItem("moku.stream-explorer.view", next);
+    } catch {
+      /* The selected view still works for this session. */
+    }
+  }
   const { connections, reconnect } = useCapture(host, notebook);
   const [selection, select] = React.useState<number | null>(null);
   const [expanded, setExpanded] = React.useState<ReadonlySet<number>>(new Set());
@@ -63,6 +81,7 @@ export function HostTimeline({
       setFacets(new Map());
     }
     setExpanded((previous) => new Set(previous).add(group.connection.id));
+    show("Timeline");
     jumpTarget.current = seq;
     select(seq);
   }
@@ -79,9 +98,9 @@ export function HostTimeline({
   });
 
   return (
-    <section className="host-timeline" aria-label="Timeline">
+    <section className="host-timeline" aria-label={view}>
       <div className="section-head">
-        <h2>Timeline</h2>
+        <h2>{view}</h2>
         <span className="status" data-live={latest?.status === "Connected"}>
           {latest?.status ?? "Connecting"}
         </span>
@@ -97,6 +116,12 @@ export function HostTimeline({
           Reconnect
         </button>
       </div>
+      {view === "Traces" && (
+        <p className="trace-help">
+          Follow related frames by ID. Select a frame to inspect it or show it in
+          Timeline.
+        </p>
+      )}
       <TimelineFilters
         rows={rows}
         query={query}
@@ -113,63 +138,73 @@ export function HostTimeline({
         )}
       </div>
       <div className="panels">
-        <div className="frame-ledger">
-          <div className="scroll" ref={scroll}>
-            {groups.map(({ connection, visible: matching }, index) => {
-              const open = !index || expanded.has(connection.id);
-              const label = `Connection ${connection.id} · ${connection.started.toLocaleTimeString()} · ${matching.length} frames`;
-              return (
-                <React.Fragment key={connection.id}>
-                  {index === 1 && <h3 className="connection-heading">History</h3>}
-                  {index === 0 ? (
-                    <h3 className="connection-heading">
-                      Latest connection <small>{label}</small>
-                    </h3>
-                  ) : (
-                    <button
-                      className="connection-toggle"
-                      data-connection-start={connection.rows[0]?.seq}
-                      data-connection-end={connection.rows.at(-1)?.seq}
-                      aria-expanded={open}
-                      onClick={() =>
-                        setExpanded((previous) => {
-                          const next = new Set(previous);
-                          if (next.has(connection.id)) next.delete(connection.id);
-                          else next.add(connection.id);
-                          return next;
-                        })
-                      }
-                    >
-                      {open ? "▾" : "▸"} {label}
-                    </button>
-                  )}
-                  {open &&
-                    (matching.length ? (
-                      <TimelineRows
-                        rows={matching}
-                        selected={active}
-                        query={query}
-                        links={links}
-                        onSelect={select}
-                      />
-                    ) : (
-                      <p className="empty">
-                        {connection.rows.length
-                          ? "No matching frames."
-                          : "No frames received."}
-                      </p>
-                    ))}
-                </React.Fragment>
-              );
-            })}
-          </div>
-          <TimelineEdges
+        {view === "Traces" ? (
+          <Traces
             rows={visible}
-            scrollRef={scroll}
+            selected={active}
             links={links}
-            onJump={jump}
+            query={query}
+            onSelect={select}
           />
-        </div>
+        ) : (
+          <div className="frame-ledger">
+            <div className="scroll" ref={scroll}>
+              {groups.map(({ connection, visible: matching }, index) => {
+                const open = !index || expanded.has(connection.id);
+                const label = `Connection ${connection.id} · ${connection.started.toLocaleTimeString()} · ${matching.length} frames`;
+                return (
+                  <React.Fragment key={connection.id}>
+                    {index === 1 && <h3 className="connection-heading">History</h3>}
+                    {index === 0 ? (
+                      <h3 className="connection-heading">
+                        Latest connection <small>{label}</small>
+                      </h3>
+                    ) : (
+                      <button
+                        className="connection-toggle"
+                        data-connection-start={connection.rows[0]?.seq}
+                        data-connection-end={connection.rows.at(-1)?.seq}
+                        aria-expanded={open}
+                        onClick={() =>
+                          setExpanded((previous) => {
+                            const next = new Set(previous);
+                            if (next.has(connection.id)) next.delete(connection.id);
+                            else next.add(connection.id);
+                            return next;
+                          })
+                        }
+                      >
+                        {open ? "▾" : "▸"} {label}
+                      </button>
+                    )}
+                    {open &&
+                      (matching.length ? (
+                        <TimelineRows
+                          rows={matching}
+                          selected={active}
+                          query={query}
+                          links={links}
+                          onSelect={select}
+                        />
+                      ) : (
+                        <p className="empty">
+                          {connection.rows.length
+                            ? "No matching frames."
+                            : "No frames received."}
+                        </p>
+                      ))}
+                  </React.Fragment>
+                );
+              })}
+            </div>
+            <TimelineEdges
+              rows={visible}
+              scrollRef={scroll}
+              links={links}
+              onJump={jump}
+            />
+          </div>
+        )}
         <TimelineDetail row={active} query={query} links={links}>
           {active?.frame.event === "output" &&
             (execution ? (
@@ -182,6 +217,13 @@ export function HostTimeline({
           {active && <button onClick={() => jump(active.seq)}>Show in timeline</button>}
         </TimelineDetail>
       </div>
+      <nav className="capture-views" aria-label="Capture views">
+        {(["Timeline", "Traces"] as const).map((mode) => (
+          <button key={mode} aria-pressed={mode === view} onClick={() => show(mode)}>
+            {mode}
+          </button>
+        ))}
+      </nav>
     </section>
   );
 }

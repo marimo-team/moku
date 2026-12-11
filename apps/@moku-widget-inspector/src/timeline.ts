@@ -205,3 +205,20 @@ export function searchSummary(row: TimelineRow, query: string): string {
   const right = Math.min(data.length, start + term.length + 24);
   return (left ? "…" : "") + data.slice(left, right) + (right < data.length ? "…" : "");
 }
+
+/** Group filtered frames by each observed ID of the chosen type, in capture order. */
+export function groupTraces(rows: readonly TimelineRow[], type: string) {
+  const groups = new Map<string | null, TimelineRow[]>();
+  const missing: TimelineRow[] = [];
+  for (const row of rows.toSorted((a, b) => a.seq - b.seq)) {
+    const refs = row.refs.filter((ref) => ref.type === type);
+    if (!refs.length) missing.push(row);
+    for (const ref of refs) {
+      const members = groups.get(ref.id);
+      if (members) members.push(row);
+      else groups.set(ref.id, [row]);
+    }
+  }
+  if (missing.length) groups.set(null, missing);
+  return groups;
+}

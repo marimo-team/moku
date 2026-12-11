@@ -1,7 +1,8 @@
 /** Explore unfiltered frames from a single host catalog or notebook. @module */
 import * as React from "react";
 
-import { outputExecution } from "./capture.ts";
+import { isResult, resultOrigins } from "./outputs.ts";
+import { OutputTraceback } from "./OutputTraceback.tsx";
 import { type Facets, matchesFilters } from "./timeline.ts";
 import { TimelineFilters } from "./TimelineFilters.tsx";
 import {
@@ -23,15 +24,16 @@ export function HostTimeline({
   host: string;
   notebook: string | null;
 }) {
-  const [view, setView] = React.useState<"Timeline" | "Traces">(() => {
-    try {
-      return localStorage.getItem("moku.stream-explorer.view") === "Traces"
-        ? "Traces"
-        : "Timeline";
-    } catch {
-      return "Timeline";
-    }
-  });
+  const [view, setView] = React.useState<"Timeline" | "Traces" | "Output traceback">(
+    () => {
+      try {
+        const saved = localStorage.getItem("moku.stream-explorer.view");
+        return saved === "Traces" || saved === "Output traceback" ? saved : "Timeline";
+      } catch {
+        return "Timeline";
+      }
+    },
+  );
   function show(next: typeof view) {
     setView(next);
     try {
@@ -60,18 +62,20 @@ export function HostTimeline({
   );
   const visible = React.useMemo(() => groups.flatMap((g) => g.visible), [groups]);
   const latest = connections[0];
+  const selected = visible.find((r) => r.seq === selection);
   const active =
-    selection === null
-      ? groups[0]?.visible.at(-1)
-      : (visible.find((r) => r.seq === selection) ?? visible[0]);
-  const owner =
-    active &&
-    connections.find(
-      (c) =>
-        active.seq >= (c.rows[0]?.seq ?? Infinity) &&
-        active.seq <= (c.rows.at(-1)?.seq ?? -Infinity),
-    );
-  const execution = owner && active && outputExecution(owner.rows, active);
+    view === "Output traceback"
+      ? selected && isResult(selected)
+        ? selected
+        : visible.find(isResult)
+      : selection === null
+        ? groups[0]?.visible.at(-1)
+        : (selected ?? visible[0]);
+  const origins = React.useMemo(
+    () => resultOrigins(...connections.map((c) => c.rows).reverse()),
+    [connections],
+  );
+  const execution = active && origins.get(active.seq)?.execution;
 
   function jump(seq: number) {
     const group = groups.find((g) => g.connection.rows.some((row) => row.seq === seq));
@@ -122,6 +126,12 @@ export function HostTimeline({
           Timeline.
         </p>
       )}
+      {view === "Output traceback" && (
+        <p className="trace-help">
+          Inspect a result and follow it to the execution and cell source captured with
+          it.
+        </p>
+      )}
       <TimelineFilters
         rows={rows}
         query={query}
@@ -130,7 +140,9 @@ export function HostTimeline({
         onFacets={setFacets}
       />
       <div className="capture-count">
-        {visible.length} of {rows.length} frames
+        {view === "Output traceback"
+          ? `${visible.filter(isResult).length} of ${rows.filter(isResult).length} results`
+          : `${visible.length} of ${rows.length} frames`}
         {links.pinned && (
           <button onClick={() => links.pin(null)}>
             Unpin {links.pinned.type} {links.pinned.id}
@@ -138,7 +150,15 @@ export function HostTimeline({
         )}
       </div>
       <div className="panels">
-        {view === "Traces" ? (
+        {view === "Output traceback" ? (
+          <OutputTraceback
+            groups={groups}
+            origins={origins}
+            selected={active?.seq}
+            onSelect={select}
+            onJump={jump}
+          />
+        ) : view === "Traces" ? (
           <Traces
             rows={visible}
             selected={active}
@@ -206,7 +226,8 @@ export function HostTimeline({
           </div>
         )}
         <TimelineDetail row={active} query={query} links={links}>
-          {active?.frame.event === "output" &&
+          {active &&
+            isResult(active) &&
             (execution ? (
               <button onClick={() => jump(execution.seq)}>
                 Show execution #{execution.seq}
@@ -218,7 +239,7 @@ export function HostTimeline({
         </TimelineDetail>
       </div>
       <nav className="capture-views" aria-label="Capture views">
-        {(["Timeline", "Traces"] as const).map((mode) => (
+        {(["Timeline", "Traces", "Output traceback"] as const).map((mode) => (
           <button key={mode} aria-pressed={mode === view} onClick={() => show(mode)}>
             {mode}
           </button>

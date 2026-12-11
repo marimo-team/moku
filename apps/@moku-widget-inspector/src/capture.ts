@@ -1,8 +1,6 @@
 /** Read a direct notebook connection before event-kind selection or record reduction. @module */
 import * as Client from "@marimo-team/client";
 
-import { field } from "./stream.ts";
-
 /** A frame in arrival order. The upstream cursor, when present, belongs to the envelope. */
 export interface CaptureRow {
   readonly seq: number;
@@ -47,27 +45,4 @@ export async function capture(
       },
     },
   );
-}
-
-/** Find the execution observed for an output, including a forward reference in a snapshot. */
-export function outputExecution(rows: readonly CaptureRow[], output: CaptureRow) {
-  if (output.frame.event !== "output") return;
-  const id = field(field(output.frame.data, "output"), "execution_id");
-  if (typeof id !== "string") return;
-  const ownsOutput = (row: CaptureRow) =>
-    row.frame.event === "execution" &&
-    field(field(row.frame.data, "execution"), "id") === id;
-  const position = rows.findIndex((row) => row.seq === output.seq);
-  if (position === -1) return;
-  for (let index = position - 1; index >= 0; index--) {
-    const row = rows[index];
-    if (!row || row.frame.event === "reset") break;
-    if (ownsOutput(row)) return row;
-  }
-  if (output.delivery === "Snapshot") {
-    for (const row of rows.slice(position + 1)) {
-      if (row.frame.event === "ready" || row.frame.event === "reset") break;
-      if (ownsOutput(row)) return row;
-    }
-  }
 }

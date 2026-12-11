@@ -14,4 +14,6 @@ Search event names, IDs and JSON across the capture. Check several values in one
 
 Switch to **Traces** to group the filtered capture by execution, request, cell, run or model ID. Frames without the chosen ID have their own group. Select a frame to inspect its JSON, then use **Show in timeline** to jump to its original position, including in an earlier connection. The explorer remembers the last view.
 
+**Output traceback** previews console text and supported images. Select an output or console frame for its raw envelope. The execution and cell source buttons jump to the recorded frames. A source link requires a captured cell with the execution’s cell ID and code fingerprint.
+
 Reconnect starts a fresh snapshot and moves the previous connection into collapsed history. The tab keeps frames for each source you have opened. Refresh restores the source and starts a new capture when that source is still available.

@@ -1,6 +1,7 @@
 import * as Vitest from "vite-plus/test";
 
-import { capture, type CaptureRow, outputExecution } from "../src/capture.ts";
+import { capture, type CaptureRow } from "../src/capture.ts";
+import { resultOrigins } from "../src/outputs.ts";
 
 Vitest.test(
   "preserves unknown events and repeated cursors across ready and reset",
@@ -98,8 +99,9 @@ Vitest.test(
       row(8, "ready", {}),
       row(9, "execution", execution, "Live"),
     ];
-    Vitest.expect(outputExecution(rows, snapshot)).toEqual(match);
-    Vitest.expect(outputExecution(rows, live)).toEqual(match);
-    Vitest.expect(outputExecution(rows, missing)).toBeUndefined();
+    const origins = resultOrigins(rows);
+    Vitest.expect(origins.get(snapshot.seq)?.execution).toEqual(match);
+    Vitest.expect(origins.get(live.seq)?.execution).toEqual(match);
+    Vitest.expect(origins.get(missing.seq)).toBeUndefined();
   },
 );

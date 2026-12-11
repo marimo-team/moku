@@ -146,3 +146,18 @@
 .tl-edge.below {
   bottom: 2px;
 }
+.rail-caption {
+  text-align: left;
+  padding: 8px 12px;
+  font-size: 12px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  background: #faf9fd;
+}
+.rail-caption strong {
+  color: #644996;
+}
+.rail-caption span {
+  margin-left: 10px;
+  white-space: nowrap;
+}

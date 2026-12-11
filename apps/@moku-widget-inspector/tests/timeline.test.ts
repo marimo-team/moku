@@ -4,6 +4,7 @@ import type { CaptureRow } from "../src/capture.ts";
 import {
   describeRow,
   groupTraces,
+  gutterTrace,
   matchesFilters,
   searchSummary,
   type Facets,
@@ -150,3 +151,22 @@ Vitest.test(
     ]);
   },
 );
+
+Vitest.test("shows one multi-frame trace without requiring a request selection", () => {
+  const run = row("execution", { execution: { id: "e" } });
+  const out = row("output", { output: { execution_id: "e" } });
+  const request = row("custom", { request_id: "q" });
+  const latest = row("ready", {});
+  const stock = [run, out, latest];
+  Vitest.expect(gutterTrace(stock, latest, undefined)?.members).toEqual([run, out]);
+  const mixed = [...stock, request, request];
+  Vitest.expect(gutterTrace(mixed, latest, undefined)?.ref).toEqual({
+    type: "request",
+    id: "q",
+  });
+  Vitest.expect(gutterTrace(mixed, out, undefined)?.members).toEqual([run, out]);
+  Vitest.expect(
+    gutterTrace(mixed, request, { type: "execution", id: "e" })?.members,
+  ).toEqual([run, out]);
+  Vitest.expect(gutterTrace([out], out, undefined)).toBeUndefined();
+});

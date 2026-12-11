@@ -222,3 +222,42 @@ export function groupTraces(rows: readonly TimelineRow[], type: string) {
   if (missing.length) groups.set(null, missing);
   return groups;
 }
+
+/** Choose one trace for the gutter. Stock snapshots often link outputs only by execution. */
+export function gutterTrace(
+  rows: readonly TimelineRow[],
+  selected: TimelineRow | undefined,
+  preferred: TypedId | undefined,
+) {
+  const types = ["request", "execution"] as const;
+  const index = {
+    request: new Map<string, TimelineRow[]>(),
+    execution: new Map<string, TimelineRow[]>(),
+  };
+  const latest: Partial<Record<(typeof types)[number], TypedId>> = {};
+  for (const row of rows) {
+    for (const ref of row.refs) {
+      if (ref.type !== "request" && ref.type !== "execution") continue;
+      const groups = index[ref.type];
+      const members = groups.get(ref.id);
+      if (members) {
+        members.push(row);
+        latest[ref.type] = ref;
+      } else groups.set(ref.id, [row]);
+    }
+  }
+  const candidates = preferred
+    ? [preferred]
+    : [
+        ...types.flatMap(
+          (type) => selected?.refs.filter((ref) => ref.type === type) ?? [],
+        ),
+        latest.request,
+        latest.execution,
+      ];
+  for (const ref of candidates) {
+    if (ref?.type !== "request" && ref?.type !== "execution") continue;
+    const members = index[ref.type].get(ref.id);
+    if (members && members.length > 1) return { ref, members };
+  }
+}

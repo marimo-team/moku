@@ -2,7 +2,12 @@
 import * as React from "react";
 
 import { EventJson } from "./EventJson.tsx";
-import { searchSummary, type TimelineRow, type TypedId } from "./timeline.ts";
+import {
+  gutterTrace,
+  searchSummary,
+  type TimelineRow,
+  type TypedId,
+} from "./timeline.ts";
 import { Highlight } from "./TimelineFilters.tsx";
 
 import "./timeline-rows.css";
@@ -173,14 +178,35 @@ export function TimelineRows({
   onSelect: (seq: number) => void;
 }) {
   const active = links.hovered ?? links.pinned;
-  const request = active ?? selected?.refs.find((ref) => ref.type === "request");
-  const isRequestFrame = (row: TimelineRow) =>
-    request?.type === "request" && row.refs.some((ref) => sameId(ref, request));
-  const hits = rows.filter(isRequestFrame);
-  const first = hits.at(0)?.seq;
-  const last = hits.at(-1)?.seq;
+  const preferred =
+    [links.hovered, links.pinned].find(
+      (ref) => ref?.type === "request" || ref?.type === "execution",
+    ) ?? undefined;
+  const trace = React.useMemo(
+    () => gutterTrace(rows, selected, preferred),
+    [rows, selected, preferred],
+  );
+  const first = trace?.members.at(0)?.seq;
+  const last = trace?.members.at(-1)?.seq;
+  const explicitOrigin =
+    trace?.ref.type === "request"
+      ? trace.members.find((row) => row.frame.event.endsWith(".requested"))?.seq
+      : undefined;
+  const origin = explicitOrigin ?? first;
   return (
     <table className="tl-table">
+      {trace && (
+        <caption className="rail-caption">
+          <strong>
+            {trace.ref.type === "request" ? "Request" : "Execution"} trace
+          </strong>{" "}
+          <code>{trace.ref.id}</code> · {trace.members.length} frames{" "}
+          <span>
+            ● {explicitOrigin ? "Request origin" : "First visible frame"} · → Related
+            frame
+          </span>
+        </caption>
+      )}
       <thead>
         <tr>
           {["#", "Event", "Summary", "Related IDs", "Delivery"].map((label) => (
@@ -194,7 +220,7 @@ export function TimelineRows({
         {rows.map((row) => {
           const event = row.frame.event;
           const related = row.refs.some((ref) => sameId(ref, active));
-          const branch = isRequestFrame(row);
+          const branch = row.refs.some((ref) => sameId(ref, trace?.ref));
           const summary = searchSummary(row, query);
           return (
             <tr
@@ -230,9 +256,7 @@ export function TimelineRows({
                   {branch && (
                     <i
                       className={
-                        event.endsWith(".requested")
-                          ? "request-origin"
-                          : "request-branch"
+                        row.seq === origin ? "request-origin" : "request-branch"
                       }
                     />
                   )}

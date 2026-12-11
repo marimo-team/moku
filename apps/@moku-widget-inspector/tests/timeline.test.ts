@@ -152,21 +152,18 @@ Vitest.test(
   },
 );
 
-Vitest.test("shows one multi-frame trace without requiring a request selection", () => {
+Vitest.test("only follows the hovered row or typed ID", () => {
   const run = row("execution", { execution: { id: "e" } });
-  const out = row("output", { output: { execution_id: "e" } });
-  const request = row("custom", { request_id: "q" });
-  const latest = row("ready", {});
-  const stock = [run, out, latest];
-  Vitest.expect(gutterTrace(stock, latest, undefined)?.members).toEqual([run, out]);
-  const mixed = [...stock, request, request];
-  Vitest.expect(gutterTrace(mixed, latest, undefined)?.ref).toEqual({
-    type: "request",
-    id: "q",
-  });
-  Vitest.expect(gutterTrace(mixed, out, undefined)?.members).toEqual([run, out]);
+  const out = row("output", { output: { execution_id: "e" }, request_id: "r" });
+  const request = row("custom", { request_id: "r" });
+  const ready = row("ready", {});
+  const rows = [run, out, request, ready];
+  Vitest.expect(gutterTrace(rows, undefined, null)).toBeUndefined();
+  Vitest.expect(gutterTrace(rows, ready, null)).toBeUndefined();
+  Vitest.expect(gutterTrace(rows, out, null)?.members).toEqual([out, request]);
   Vitest.expect(
-    gutterTrace(mixed, request, { type: "execution", id: "e" })?.members,
+    gutterTrace(rows, out, { type: "execution", id: "e" })?.members,
   ).toEqual([run, out]);
-  Vitest.expect(gutterTrace([out], out, undefined)).toBeUndefined();
+  Vitest.expect(gutterTrace(rows, out, { type: "cell", id: "e" })).toBeUndefined();
+  Vitest.expect(gutterTrace([out], out, null)).toBeUndefined();
 });

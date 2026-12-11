@@ -223,41 +223,22 @@ export function groupTraces(rows: readonly TimelineRow[], type: string) {
   return groups;
 }
 
-/** Choose one trace for the gutter. Stock snapshots often link outputs only by execution. */
+/** Resolve the hovered ID, or the hovered row's request or execution, within one connection. */
 export function gutterTrace(
   rows: readonly TimelineRow[],
-  selected: TimelineRow | undefined,
-  preferred: TypedId | undefined,
+  row: TimelineRow | undefined,
+  identity: TypedId | null,
 ) {
-  const types = ["request", "execution"] as const;
-  const index = {
-    request: new Map<string, TimelineRow[]>(),
-    execution: new Map<string, TimelineRow[]>(),
-  };
-  const latest: Partial<Record<(typeof types)[number], TypedId>> = {};
-  for (const row of rows) {
-    for (const ref of row.refs) {
-      if (ref.type !== "request" && ref.type !== "execution") continue;
-      const groups = index[ref.type];
-      const members = groups.get(ref.id);
-      if (members) {
-        members.push(row);
-        latest[ref.type] = ref;
-      } else groups.set(ref.id, [row]);
-    }
-  }
-  const candidates = preferred
-    ? [preferred]
-    : [
-        ...types.flatMap(
-          (type) => selected?.refs.filter((ref) => ref.type === type) ?? [],
-        ),
-        latest.request,
-        latest.execution,
-      ];
+  const candidates = identity
+    ? [identity]
+    : ["request", "execution"].flatMap(
+        (type) => row?.refs.filter((ref) => ref.type === type) ?? [],
+      );
   for (const ref of candidates) {
-    if (ref?.type !== "request" && ref?.type !== "execution") continue;
-    const members = index[ref.type].get(ref.id);
-    if (members && members.length > 1) return { ref, members };
+    if (ref.type !== "request" && ref.type !== "execution") continue;
+    const members = rows.filter((member) =>
+      member.refs.some((id) => id.type === ref.type && id.id === ref.id),
+    );
+    if (members.length > 1) return { ref, members };
   }
 }

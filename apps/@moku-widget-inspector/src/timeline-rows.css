@@ -147,17 +147,9 @@
   bottom: 2px;
 }
 .rail-caption {
-  text-align: left;
-  padding: 8px 12px;
-  font-size: 12px;
-  color: var(--muted);
-  overflow-wrap: anywhere;
-  background: #faf9fd;
-}
-.rail-caption strong {
-  color: #644996;
-}
-.rail-caption span {
-  margin-left: 10px;
-  white-space: nowrap;
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
 }

@@ -178,13 +178,12 @@ export function TimelineRows({
   onSelect: (seq: number) => void;
 }) {
   const active = links.hovered ?? links.pinned;
-  const preferred =
-    [links.hovered, links.pinned].find(
-      (ref) => ref?.type === "request" || ref?.type === "execution",
-    ) ?? undefined;
+  const [hoveredRow, setHoveredRow] = React.useState<TimelineRow>();
+  const [focusedRow, setFocusedRow] = React.useState<TimelineRow>();
+  const preview = hoveredRow ?? focusedRow;
   const trace = React.useMemo(
-    () => gutterTrace(rows, selected, preferred),
-    [rows, selected, preferred],
+    () => gutterTrace(rows, preview, links.hovered),
+    [rows, preview, links.hovered],
   );
   const first = trace?.members.at(0)?.seq;
   const last = trace?.members.at(-1)?.seq;
@@ -225,6 +224,8 @@ export function TimelineRows({
           return (
             <tr
               key={row.seq}
+              onMouseEnter={() => setHoveredRow(row)}
+              onMouseLeave={() => setHoveredRow(undefined)}
               data-seq={row.seq}
               data-selected={row.seq === selected?.seq}
               data-tl-match={related}
@@ -267,6 +268,11 @@ export function TimelineRows({
                 <button
                   type="button"
                   className="event"
+                  onFocus={(event) => {
+                    if (event.currentTarget.matches(":focus-visible"))
+                      setFocusedRow(row);
+                  }}
+                  onBlur={() => setFocusedRow(undefined)}
                   id={`frame-${row.seq}`}
                   data-family={family(event)}
                   data-event={event}

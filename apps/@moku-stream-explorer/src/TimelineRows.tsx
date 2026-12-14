@@ -156,7 +156,6 @@ function RowRefs({
 function family(event: string) {
   if (event.endsWith(".requested")) return "request";
   if (event === "reset" || event.endsWith(".removed")) return "reset";
-  if (event.startsWith("model")) return "model";
   if (["cell", "analysis", "document", "notebook"].includes(event)) return "document";
   if (["run", "execution", "runtime"].includes(event)) return "runtime";
   if (["output", "console", "variable"].includes(event)) return "result";

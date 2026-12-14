@@ -7,6 +7,8 @@ import {
   gutterTrace,
   matchesFilters,
   searchSummary,
+  parseFilters,
+  serializeFilters,
   type Facets,
 } from "../src/timeline.ts";
 
@@ -36,7 +38,7 @@ Vitest.test(
     Vitest.expect(output.summary).toBe("text/plain");
     Vitest.expect(
       row("extension", {
-        extension: { id: "no", model_id: "inside payload" },
+        extension: { id: "no", run_id: "inside payload" },
         request_id: "q",
       }).refs,
     ).toEqual([{ type: "request", id: "q" }]);
@@ -57,25 +59,19 @@ Vitest.test(
   },
 );
 
-Vitest.test(
-  "reads removal identities, catalog relationships, and experimental model envelopes",
-  () => {
-    Vitest.expect(row("notebook.removed", { id: "n1" }).refs).toEqual([
-      { type: "notebook", id: "n1" },
-    ]);
-    const catalog = row("notebook", {
-      notebook: { id: "n1", project_id: "p1", path: "sales.py" },
-    });
-    Vitest.expect(catalog.refs).toEqual([
-      { type: "notebook", id: "n1" },
-      { type: "project", id: "p1" },
-    ]);
-    Vitest.expect(catalog.summary).toBe("sales.py");
-    Vitest.expect(
-      row("model.message", { message: { id: "table", payload: { id: "x" } } }).refs,
-    ).toEqual([{ type: "model", id: "table" }]);
-  },
-);
+Vitest.test("reads removal identities and catalog relationships", () => {
+  Vitest.expect(row("notebook.removed", { id: "n1" }).refs).toEqual([
+    { type: "notebook", id: "n1" },
+  ]);
+  const catalog = row("notebook", {
+    notebook: { id: "n1", project_id: "p1", path: "sales.py" },
+  });
+  Vitest.expect(catalog.refs).toEqual([
+    { type: "notebook", id: "n1" },
+    { type: "project", id: "p1" },
+  ]);
+  Vitest.expect(catalog.summary).toBe("sales.py");
+});
 
 Vitest.test(
   "combines alternatives within a facet and intersects all active facets with search",
@@ -118,10 +114,10 @@ Vitest.test(
 );
 
 Vitest.test(
-  "groups interleaved requests on one model without losing their original frame positions",
+  "groups interleaved requests on one cell without losing their original frame positions",
   () => {
     const message = (seq: number, id: string) => ({
-      ...row("model.message", { request_id: id, message: { id: "table" } }),
+      ...row("cell", { request_id: id, cell: { id: "table" } }),
       seq,
     });
     const members = [
@@ -139,7 +135,7 @@ Vitest.test(
       [null, [9]],
     ]);
     Vitest.expect(
-      groupTraces(members, "model")
+      groupTraces(members, "cell")
         .get("table")
         ?.map((frame) => frame.seq),
     ).toEqual([10, 11, 12]);
@@ -167,3 +163,38 @@ Vitest.test("only follows the hovered row or typed ID", () => {
   Vitest.expect(gutterTrace(rows, out, { type: "cell", id: "e" })).toBeUndefined();
   Vitest.expect(gutterTrace([out], out, null)).toBeUndefined();
 });
+
+Vitest.test("restores exact event names while clearing retired filters", () => {
+  const saved = parseFilters(
+    '{"facets":{"model":["table"],"event":["model.*","output"]}}',
+  );
+  Vitest.expect(saved.facets).toEqual(new Map([["event", new Set(["output"])]]));
+  Vitest.expect(parseFilters('{"facets":{"event":["model.*"]}}')).toEqual(
+    parseFilters(null),
+  );
+});
+
+Vitest.test(
+  "restores search and checked filters before the first matching frame arrives",
+  () => {
+    const filters = {
+      query: "apple",
+      facets: new Map([
+        ["event", new Set(["custom", "output"])],
+        ["delivery", new Set(["Live"])],
+      ]),
+    };
+    const restored = parseFilters(serializeFilters(filters));
+    Vitest.expect(restored).toEqual(filters);
+    Vitest.expect(
+      matchesFilters(
+        row("custom", { fruit: "apple" }),
+        restored.query,
+        restored.facets,
+      ),
+    ).toBe(true);
+    Vitest.expect(
+      parseFilters('{"query":42,"facets":{"cell":[],"event":[false]}}'),
+    ).toEqual(parseFilters(null));
+  },
+);

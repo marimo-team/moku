@@ -4,6 +4,7 @@ import * as React from "react";
 import { createRoot } from "react-dom/client";
 
 import { useCatalog } from "./catalog.ts";
+import { discover } from "./discovery.ts";
 import { HostNotebooks } from "./HostNotebooks.tsx";
 import { HostTimeline } from "./HostTimeline.tsx";
 import { field } from "./stream.ts";
@@ -12,25 +13,6 @@ import "./style.css";
 
 const key = new URLSearchParams(location.hash.slice(1)).get("key");
 if (key) history.replaceState(null, "", location.pathname + location.search);
-
-async function discover(): Promise<HostSummary[]> {
-  const session = await fetch(
-    "/api/session",
-    key
-      ? {
-          method: "POST",
-          headers: { Authorization: `Bearer ${key}` },
-        }
-      : {},
-  );
-  if (!session.ok)
-    throw new Error(
-      "Open the authenticated Host Stream Explorer link printed in the terminal.",
-    );
-  const result = await fetch("/api/hosts");
-  if (!result.ok) throw new Error("Host discovery failed.");
-  return result.json();
-}
 
 interface Source {
   host: string;
@@ -63,18 +45,23 @@ function Inspector() {
   const [hosts, setHosts] = React.useState<HostSummary[] | null>(null);
   const [host, setHost] = React.useState(restore?.host ?? "");
   const [revision, refresh] = React.useReducer((n: number) => n + 1, 0);
+  const [checked, setChecked] = React.useState<Date | null>(null);
   const [error, setError] = React.useState("");
 
   React.useEffect(() => {
     let current = true;
-    discover()
+    discover(revision === 0 ? key : null)
       .then((list) => {
         if (!current) return;
         setError("");
         setHosts(list);
+        setChecked(new Date());
       })
       .catch((e: Error) => {
-        if (current) setError(e.message);
+        if (!current) return;
+        setError(e.message);
+        setHosts(null);
+        setChecked(new Date());
       });
     return () => {
       current = false;
@@ -177,8 +164,22 @@ function Inspector() {
         <section aria-label="Capture picker">
           <div className="section-head">
             <h2>Notebooks</h2>
-            <button type="button" className="refresh-discovery" onClick={refresh}>
-              Refresh hosts
+            <small role="status">
+              {checked &&
+                hosts &&
+                `${hosts.length} ${hosts.length === 1 ? "host" : "hosts"} · Checked ${checked.toLocaleTimeString()}`}
+            </small>
+            <button
+              type="button"
+              className="refresh-discovery"
+              disabled={!checked}
+              onClick={() => {
+                setError("");
+                setChecked(null);
+                refresh();
+              }}
+            >
+              {checked ? "Refresh hosts" : "Checking hosts…"}
             </button>
           </div>
           {hosts && restore && !available && (

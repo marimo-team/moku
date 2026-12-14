@@ -1,5 +1,5 @@
 {
-  "name": "@moku/widget-inspector",
+  "name": "@moku/stream-explorer",
   "private": true,
   "type": "module",
   "scripts": {

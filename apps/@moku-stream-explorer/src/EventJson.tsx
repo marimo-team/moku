@@ -2,8 +2,6 @@
 import type { Frame } from "@marimo-team/client";
 import * as React from "react";
 
-import { modelPayload } from "./stream.ts";
-
 interface JsonPresentation {
   text: (value: string) => React.ReactNode;
   reference: (path: readonly (string | number)[], value: string) => React.ReactNode;
@@ -14,22 +12,18 @@ function JsonValue({
   path,
   label,
   presentation,
-  identityOwner,
-  isModelId = false,
 }: {
   value: unknown;
   path: readonly (string | number)[];
-  presentation?: JsonPresentation;
+  presentation: JsonPresentation;
   label: string;
-  identityOwner: unknown;
-  isModelId?: boolean;
 }) {
-  const longValue = presentation && typeof value === "string" && value.length > 600;
+  const longValue = typeof value === "string" && value.length > 600;
   const [expanded, setExpanded] = React.useState(!longValue);
   const depth = path.length;
-  const text = (value: string) => (presentation ? presentation.text(value) : value);
+  const { text } = presentation;
   if (value === null || typeof value !== "object") {
-    if (presentation && typeof value === "string") {
+    if (typeof value === "string") {
       const link = presentation.reference(path, value);
       if (link) return link;
       if (longValue) {
@@ -51,24 +45,6 @@ function JsonValue({
           </>
         );
       }
-    }
-    if (
-      !presentation &&
-      (isModelId || (depth === 2 && label === "request_id")) &&
-      typeof value === "string" &&
-      value
-    ) {
-      return (
-        <button
-          type="button"
-          className={isModelId ? "model-link json-string" : "request-link json-string"}
-          data-request-link={isModelId ? undefined : value}
-          data-model-link={isModelId ? value : undefined}
-          title={isModelId ? "Filter by this widget" : "Filter by this request"}
-        >
-          {JSON.stringify(value)}
-        </button>
-      );
     }
     const kind =
       typeof value === "string"
@@ -116,8 +92,6 @@ function JsonValue({
               )}
               <JsonValue
                 value={child}
-                identityOwner={identityOwner}
-                isModelId={value === identityOwner && key === "id"}
                 path={[...path, array ? index : key]}
                 presentation={presentation}
                 label={array ? `${label}[${key}]` : key}
@@ -138,13 +112,12 @@ export const EventJson = React.memo(function EventJson({
   presentation,
 }: {
   frame: Frame;
-  presentation?: JsonPresentation;
+  presentation: JsonPresentation;
 }) {
   return (
     <code>
       <JsonValue
         value={frame}
-        identityOwner={modelPayload(frame)}
         path={[]}
         presentation={presentation}
         label="event envelope"

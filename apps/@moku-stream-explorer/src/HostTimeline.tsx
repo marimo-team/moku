@@ -3,7 +3,12 @@ import * as React from "react";
 
 import { isResult, resultOrigins } from "./outputs.ts";
 import { OutputTraceback } from "./OutputTraceback.tsx";
-import { type Facets, matchesFilters } from "./timeline.ts";
+import {
+  type Filters,
+  matchesFilters,
+  parseFilters,
+  serializeFilters,
+} from "./timeline.ts";
 import { TimelineFilters } from "./TimelineFilters.tsx";
 import {
   TimelineDetail,
@@ -45,8 +50,26 @@ export function HostTimeline({
   const { connections, reconnect } = useCapture(host, notebook);
   const [selection, select] = React.useState<number | null>(null);
   const [expanded, setExpanded] = React.useState<ReadonlySet<number>>(new Set());
-  const [query, setQuery] = React.useState("");
-  const [facets, setFacets] = React.useState<Facets>(new Map());
+  const filterKey = "moku.stream-explorer.filters." + JSON.stringify([host, notebook]);
+  const [{ query, facets }, setFilters] = React.useState<Filters>(() => {
+    try {
+      return parseFilters(localStorage.getItem(filterKey));
+    } catch {
+      return { query: "", facets: new Map() };
+    }
+  });
+  function saveFilters(next: Filters) {
+    setFilters(next);
+    try {
+      if (!next.query && !next.facets.size) {
+        localStorage.removeItem(filterKey);
+        return;
+      }
+      localStorage.setItem(filterKey, serializeFilters(next));
+    } catch {
+      /* The filters still work in memory. */
+    }
+  }
   const links = useTimelineLinks();
   const scroll = React.useRef<HTMLDivElement>(null);
   const jumpTarget = React.useRef<number | null>(null);
@@ -81,8 +104,7 @@ export function HostTimeline({
     const group = groups.find((g) => g.connection.rows.some((row) => row.seq === seq));
     if (!group) return;
     if (!group.visible.some((row) => row.seq === seq)) {
-      setQuery("");
-      setFacets(new Map());
+      setFilters({ query: "", facets: new Map() });
     }
     setExpanded((previous) => new Set(previous).add(group.connection.id));
     show("Timeline");
@@ -135,9 +157,9 @@ export function HostTimeline({
       <TimelineFilters
         rows={rows}
         query={query}
-        onQuery={setQuery}
+        onQuery={(query) => saveFilters({ query, facets })}
         facets={facets}
-        onFacets={setFacets}
+        onFacets={(facets) => saveFilters({ query, facets })}
       />
       <div className="capture-count">
         {view === "Output traceback"

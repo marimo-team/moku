@@ -178,16 +178,6 @@ th {
   padding: 12px;
   border-bottom: 1px solid #e7e6ed;
 }
-td.model-id,
-td.rpc-name {
-  max-width: 10ch;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-td.rpc-name {
-  max-width: 17ch;
-}
 tbody tr {
   cursor: pointer;
 }
@@ -205,23 +195,10 @@ tr[data-selected="true"] {
   background: #edf0f3;
   font: 600 12px var(--mono);
 }
-.event[data-event="model"] {
-  color: #2a5771;
-  background: #dff2fb;
-}
 .event[data-event$=".requested"] {
   color: #7c450a;
   background: #fff0ce;
 }
-.event[data-event="model.update"] {
-  color: #244d88;
-  background: #e2edff;
-}
-.event[data-event="model.message"] {
-  color: #643889;
-  background: #f0e6fa;
-}
-.event[data-event="model.removed"],
 .event[data-event="reset"] {
   color: #93384a;
   background: #fae3e7;
@@ -308,71 +285,6 @@ pre code {
 .json-fold:hover {
   background: #ded8ef;
 }
-.widget-picker {
-  margin-bottom: 12px;
-  width: fit-content;
-}
-.widget-picker select {
-  max-width: min(75vw, 480px);
-}
-.stream-filters {
-  display: flex;
-  gap: 12px;
-  align-items: end;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
-}
-.stream-filters .widget-picker {
-  margin: 0;
-}
-.model-link,
-.request-link {
-  font: inherit;
-  background: none;
-  border: none;
-  padding: 0;
-  text-decoration: underline dotted;
-  text-underline-offset: 3px;
-}
-.short-id {
-  color: #564693;
-  display: block;
-  max-width: 11ch;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-tr[data-related="true"] {
-  background: #eee9ff;
-}
-tr[data-related="true"][data-selected="true"] {
-  background: #dfd7fa;
-}
-tr[data-related="true"] .request-link,
-aside[data-related="true"] .request-link {
-  background: #e0d5ff;
-  color: #453078;
-}
-tr[data-model-related="true"] {
-  background: #e8f2fc;
-}
-tr[data-model-related="true"][data-selected="true"] {
-  background: #d5e8fa;
-}
-.model-link.short-id {
-  max-width: min(100%, 11ch);
-  color: #275a86;
-}
-[data-model-related="true"] .model-link {
-  background: #c5e1fc;
-  color: #174873;
-}
-pre .model-link,
-pre .request-link {
-  overflow-wrap: anywhere;
-  text-align: left;
-}
-
 .sequence {
   padding-left: 36px;
 }

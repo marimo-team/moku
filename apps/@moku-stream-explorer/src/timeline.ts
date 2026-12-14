@@ -1,6 +1,6 @@
 /** Describe a captured frame and query its protocol fields without changing the stream. @module */
 import type { CaptureRow } from "./capture.ts";
-import { field, rpcName } from "./stream.ts";
+import { field } from "./stream.ts";
 
 /** A protocol identity within the selected source. */
 export interface TypedId {
@@ -19,6 +19,42 @@ export interface TimelineRow extends CaptureRow {
 /** Checked values within a field are alternatives. Different fields must all match. */
 export type Facets = ReadonlyMap<string, ReadonlySet<string>>;
 
+/** Search text and selected values for one catalog or notebook. */
+export interface Filters {
+  readonly query: string;
+  readonly facets: Facets;
+}
+
+/** Encode the selected filters without retaining any captured frames. */
+export function serializeFilters({ query, facets }: Filters) {
+  const entries = Array.from(facets, ([name, values]) => [name, [...values]]);
+  return JSON.stringify({ query, facets: Object.fromEntries(entries) });
+}
+
+/** Restore saved filters, ignoring invalid fields. Invalid JSON throws. */
+export function parseFilters(raw: string | null): Filters {
+  const saved: unknown = JSON.parse(raw ?? "null");
+  const query = field(saved, "query");
+  const entries = field(saved, "facets");
+  const facets = new Map<string, Set<string>>();
+  if (entries && typeof entries === "object" && !Array.isArray(entries)) {
+    for (const [name, values] of Object.entries(entries)) {
+      if (
+        Array.isArray(values) &&
+        values.length &&
+        values.every((value) => typeof value === "string")
+      ) {
+        // Discard retired filters so they cannot hide a restored capture.
+        if (name === "model") continue;
+        const selected = new Set<string>(values);
+        if (name === "event") selected.delete("model.*");
+        if (selected.size) facets.set(name, selected);
+      }
+    }
+  }
+  return { query: typeof query === "string" ? query : "", facets };
+}
+
 const recordIds = new Set([
   "project",
   "notebook",
@@ -31,15 +67,7 @@ const recordIds = new Set([
   "console",
   "input",
   "variable",
-  "model",
 ]);
-const modelMembers = new Map([
-  ["model.update.requested", "request"],
-  ["model.send.requested", "request"],
-  ["model.message", "message"],
-  ["model.update", "update"],
-]);
-
 type Path = readonly (string | number)[];
 
 function references(row: CaptureRow, member: string) {
@@ -60,8 +88,8 @@ function references(row: CaptureRow, member: string) {
   const type = removed ? event.slice(0, -".removed".length) : event;
   if (recordIds.has(type) && removed) {
     add(type, field(data, "id"), ["id"]);
-  } else if (recordIds.has(type) || modelMembers.has(type)) {
-    add(modelMembers.has(type) ? "model" : type, field(record, "id"), [member, "id"]);
+  } else if (recordIds.has(type)) {
+    add(type, field(record, "id"), [member, "id"]);
   }
   add("request", field(data, "request_id"), ["request_id"]);
 
@@ -122,8 +150,6 @@ function describe(row: CaptureRow, record: unknown) {
       return "Snapshot complete";
     case "reset":
       return "New snapshot";
-    case "model.send.requested":
-      return rpcName(row.frame, []);
     default:
       return (
         status ||
@@ -139,7 +165,7 @@ function describe(row: CaptureRow, record: unknown) {
 
 /** Read protocol identities and a short label while retaining the full received frame. */
 export function describeRow(row: CaptureRow): TimelineRow {
-  const member = modelMembers.get(row.frame.event) ?? row.frame.event;
+  const member = row.frame.event;
   return {
     ...row,
     ...references(row, member),
@@ -164,10 +190,12 @@ function contains(text: string, term: string) {
 /** Select rows by event name, delivery, IDs, and case-insensitive text in the frame or its summary. */
 export function matchesFilters(row: TimelineRow, query: string, facets: Facets) {
   for (const [key, values] of facets) {
-    if (key === "event" && !values.has(row.frame.event)) return false;
+    if (key === "event") {
+      if (!values.has(row.frame.event)) return false;
+      continue;
+    }
     if (key === "delivery" && !values.has(row.delivery)) return false;
     if (
-      key !== "event" &&
       key !== "delivery" &&
       !row.refs.some((ref) => ref.type === key && values.has(ref.id))
     )

@@ -19,10 +19,6 @@
 .tl-table .event {
   white-space: nowrap;
 }
-.tl-table .event[data-family="model"] {
-  color: #2a5771;
-  background: #dff2fb;
-}
 .tl-table .event[data-family="runtime"] {
   color: #244d88;
   background: #e2edff;
@@ -114,9 +110,6 @@
 }
 :is(.tl-ref, .tl-json-id)[data-id-type="request"] {
   color: #6b408d;
-}
-:is(.tl-ref, .tl-json-id)[data-id-type="model"] {
-  color: #166c58;
 }
 :is(.tl-ref, .tl-json-id)[data-id-type="execution"] {
   color: #245d96;

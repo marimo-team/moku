@@ -5,7 +5,7 @@ import { groupTraces, type TimelineRow } from "./timeline.ts";
 import { Highlight } from "./TimelineFilters.tsx";
 import { IdLink, type useTimelineLinks } from "./TimelineRows.tsx";
 
-const axes = ["execution", "request", "cell", "run", "model"] as const;
+const axes = ["execution", "request", "cell", "run"] as const;
 
 /** Select a member to inspect its original envelope in the shared detail pane. */
 export function Traces({

@@ -11,7 +11,7 @@ import { discover } from "./discovery.ts";
 import { Explorer } from "./Explorer.tsx";
 import * as Preferences from "./preferences.ts";
 
-import "./style.css";
+import "./styles.css";
 
 const key = new URLSearchParams(location.hash.slice(1)).get("key");
 if (key) history.replaceState(null, "", location.pathname + location.search);

@@ -4,8 +4,6 @@ import * as React from "react";
 import { filterChoices, type Filters as CaptureFilters } from "../capture/query.ts";
 import type { TimelineRow } from "../capture/references.ts";
 
-import "../timeline-filters.css";
-
 /** Mark literal matches and preserve their original spelling. */
 export function Highlight({ text, query }: { text: string; query: string }) {
   const term = query.trim();

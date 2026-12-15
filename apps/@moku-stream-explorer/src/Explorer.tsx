@@ -17,8 +17,6 @@ import { OutputTraceback } from "./views/OutputTraceback.tsx";
 import { Timeline } from "./views/Timeline.tsx";
 import { Traces } from "./views/Traces.tsx";
 
-import "./host-timeline.css";
-
 /** Keep selection and filters when switching views. */
 export function Explorer({ source }: { source: Source }) {
   const [view, setView] = React.useState(Preferences.savedView);

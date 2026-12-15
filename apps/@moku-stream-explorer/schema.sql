@@ -41,7 +41,7 @@ CREATE INDEX event_by_phase ON event(phase);
 CREATE INDEX event_by_time ON event(received_at_ms);
 
 -- Insert known references in the same transaction as the frame. One frame can
--- reference several cells, models, or requests. Unknown kinds still get an event.
+-- reference several cells, executions, or requests. Unknown kinds still get an event.
 CREATE TABLE event_ref (
     ref_kind TEXT NOT NULL,
     ref_id TEXT NOT NULL,

@@ -6,8 +6,6 @@ import { hasId, type TimelineRow } from "../capture/references.ts";
 import { Highlight } from "../components/Filters.tsx";
 import { IdLink, type Links } from "../components/IdLink.tsx";
 
-import "../timeline-rows.css";
-
 /** Preserve connection boundaries while searching and following IDs. */
 export function Timeline({
   result,

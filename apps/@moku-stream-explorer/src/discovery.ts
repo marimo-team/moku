@@ -1,4 +1,4 @@
-/** Discover local hosts through the browser session of the inspector. @module */
+/** Discover local hosts through the authenticated proxy. @module */
 import type { HostSummary } from "@moku/proxy";
 
 /** Exchange the launch key on startup. Refreshes use the current session cookie. */

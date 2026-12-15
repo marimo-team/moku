@@ -2,7 +2,6 @@
 import type { Connection } from "./history.ts";
 import { isResult, resultOrigins } from "./outputs.ts";
 import { hasId, type TimelineRow, type TypedId } from "./references.ts";
-import { field } from "./stream.ts";
 
 /** Checked values within a field are alternatives. Different fields must all match. */
 export type Facets = ReadonlyMap<string, ReadonlySet<string>>;
@@ -13,36 +12,6 @@ export interface Filters {
   readonly query: string;
   /** Selected values by field. */
   readonly facets: Facets;
-}
-
-/** Encode the selected filters without retaining any captured frames. */
-export function serializeFilters({ query, facets }: Filters) {
-  const entries = Array.from(facets, ([name, values]) => [name, [...values]]);
-  return JSON.stringify({ query, facets: Object.fromEntries(entries) });
-}
-
-/** Restore saved filters, ignoring invalid fields. Invalid JSON throws. */
-export function parseFilters(raw: string | null): Filters {
-  const saved: unknown = JSON.parse(raw ?? "null");
-  const query = field(saved, "query");
-  const entries = field(saved, "facets");
-  const facets = new Map<string, Set<string>>();
-  if (entries && typeof entries === "object" && !Array.isArray(entries)) {
-    for (const [name, values] of Object.entries(entries)) {
-      if (
-        Array.isArray(values) &&
-        values.length &&
-        values.every((value) => typeof value === "string")
-      ) {
-        // Discard retired filters so they cannot hide a restored capture.
-        if (name === "model") continue;
-        const selected = new Set<string>(values);
-        if (name === "event") selected.delete("model.*");
-        if (selected.size) facets.set(name, selected);
-      }
-    }
-  }
-  return { query: typeof query === "string" ? query : "", facets };
 }
 
 const serialized = new WeakMap<TimelineRow["frame"], string>();

@@ -1,70 +1,81 @@
-/** Inspect recorded frames and follow typed references in a notebook or catalog. @module */
+/** Display the newest connection above its collapsed history. @module */
 import * as React from "react";
 
-import { gutterTrace, searchSummary } from "./capture/query.ts";
-import { sameId, hasId, type TimelineRow, type TypedId } from "./capture/references.ts";
-import { EventJson } from "./EventJson.tsx";
-import { Highlight } from "./TimelineFilters.tsx";
+import { gutterTrace, searchSummary, type QueryResult } from "../capture/query.ts";
+import { hasId, type TimelineRow } from "../capture/references.ts";
+import { Highlight } from "../components/Filters.tsx";
+import { IdLink, type Links } from "../components/IdLink.tsx";
 
-import "./timeline-rows.css";
+import "../timeline-rows.css";
 
-/** Share one pinned identity and a transient pointer or keyboard preview across the timeline. */
-export function useTimelineLinks() {
-  const [pinned, setPinned] = React.useState<TypedId | null>(null);
-  const [hovered, setHovered] = React.useState<TypedId | null>(null);
-  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  React.useEffect(() => () => clearTimeout(timer.current), []);
-  const hover = React.useCallback((ref: TypedId | null) => {
-    clearTimeout(timer.current);
-    // Allow the pointer to reach an offscreen-match button before dismissing its preview.
-    if (ref) setHovered(ref);
-    else timer.current = setTimeout(() => setHovered(null), 200);
-  }, []);
-  const pin = React.useCallback((ref: TypedId | null) => {
-    clearTimeout(timer.current);
-    setHovered(null);
-    setPinned((previous) => (sameId(previous, ref) ? null : ref));
-  }, []);
-  return { pinned, hovered, hover, pin };
-}
-
-type Links = ReturnType<typeof useTimelineLinks>;
-
-/** Highlight or pin a typed protocol ID across capture views. */
-export function IdLink({
-  identity,
+/** Preserve connection boundaries while searching and following IDs. */
+export function Timeline({
+  result,
+  selected,
   links,
   query,
-  json = false,
-  compact = false,
+  expanded,
+  onToggle,
+  onSelect,
+  onJump,
 }: {
-  identity: TypedId;
+  result: QueryResult;
+  selected?: TimelineRow;
   links: Links;
   query: string;
-  json?: boolean;
-  compact?: boolean;
+  expanded: ReadonlySet<number>;
+  onToggle: (id: number) => void;
+  onSelect: (seq: number) => void;
+  onJump: (seq: number) => void;
 }) {
-  const name = identity.type + " " + identity.id;
-  const display =
-    compact && identity.id.length > 18 && !query.trim()
-      ? identity.type + " " + identity.id.slice(0, 8) + "…" + identity.id.slice(-6)
-      : name;
+  const { groups, visible } = result;
+  const scroll = React.useRef<HTMLDivElement>(null);
   return (
-    <button
-      type="button"
-      className={json ? "tl-json-id" : "tl-ref"}
-      data-id-type={identity.type}
-      title={name}
-      aria-label={`Pin ${name}`}
-      aria-pressed={sameId(identity, links.pinned)}
-      onClick={() => links.pin(identity)}
-      onMouseEnter={() => links.hover(identity)}
-      onMouseLeave={() => links.hover(null)}
-      onFocus={() => links.hover(identity)}
-      onBlur={() => links.hover(null)}
-    >
-      <Highlight text={json ? JSON.stringify(identity.id) : display} query={query} />
-    </button>
+    <div className="frame-ledger">
+      <div className="scroll" ref={scroll}>
+        {groups.map(({ connection, visible: matching }, index) => {
+          const open = !index || expanded.has(connection.id);
+          const label = `Connection ${connection.id} · ${connection.started.toLocaleTimeString()} · ${matching.length} frames`;
+          return (
+            <React.Fragment key={connection.id}>
+              {index === 1 && <h3 className="connection-heading">History</h3>}
+              {index === 0 ? (
+                <h3 className="connection-heading">
+                  Latest connection <small>{label}</small>
+                </h3>
+              ) : (
+                <button
+                  className="connection-toggle"
+                  data-connection-start={connection.rows[0]?.seq}
+                  data-connection-end={connection.rows.at(-1)?.seq}
+                  aria-expanded={open}
+                  onClick={() => onToggle(connection.id)}
+                >
+                  {open ? "▾" : "▸"} {label}
+                </button>
+              )}
+              {open &&
+                (matching.length ? (
+                  <TimelineRows
+                    rows={matching}
+                    selected={selected}
+                    query={query}
+                    links={links}
+                    onSelect={onSelect}
+                  />
+                ) : (
+                  <p className="empty">
+                    {connection.rows.length
+                      ? "No matching frames."
+                      : "No frames received."}
+                  </p>
+                ))}
+            </React.Fragment>
+          );
+        })}
+      </div>
+      <TimelineEdges rows={visible} scrollRef={scroll} links={links} onJump={onJump} />
+    </div>
   );
 }
 
@@ -155,7 +166,7 @@ function family(event: string) {
 }
 
 /** Display one connection in arrival order, with request branches limited to this table. */
-export function TimelineRows({
+function TimelineRows({
   rows,
   selected,
   query,
@@ -168,7 +179,6 @@ export function TimelineRows({
   links: Links;
   onSelect: (seq: number) => void;
 }) {
-  const active = links.hovered ?? links.pinned;
   const [hoveredRow, setHoveredRow] = React.useState<TimelineRow>();
   const [focusedRow, setFocusedRow] = React.useState<TimelineRow>();
   const preview = hoveredRow ?? focusedRow;
@@ -209,7 +219,7 @@ export function TimelineRows({
       <tbody>
         {rows.map((row) => {
           const event = row.frame.event;
-          const related = hasId(row, active);
+          const related = hasId(row, links.active);
           const branch = hasId(row, trace?.ref);
           const summary = searchSummary(row, query);
           return (
@@ -290,55 +300,13 @@ export function TimelineRows({
   );
 }
 
-/** Show the original envelope. Only fields with known protocol identities become links. */
-export function TimelineDetail({
-  row,
-  query,
-  links,
-  children,
-}: {
-  row: TimelineRow | undefined;
-  query: string;
-  links: Links;
-  children?: React.ReactNode;
-}) {
-  return (
-    <aside className="tl-detail">
-      <div className="detail-head">
-        <h3>Event JSON</h3>
-        <span>{row && `#${row.seq}`}</span>
-      </div>
-      {children}
-      <pre>
-        {row ? (
-          <EventJson
-            key={row.seq}
-            frame={row.frame}
-            presentation={{
-              text: (text) => <Highlight text={text} query={query} />,
-              reference: (path) => {
-                const ref = row.refPaths.get(JSON.stringify(path));
-                return (
-                  ref && <IdLink identity={ref} links={links} query={query} json />
-                );
-              },
-            }}
-          />
-        ) : (
-          "Waiting for a frame…"
-        )}
-      </pre>
-    </aside>
-  );
-}
-
 interface Edge {
   count: number;
   target: number;
 }
 
 /** Offer jumps to hovered matches outside the viewport, including collapsed history. */
-export function TimelineEdges({
+function TimelineEdges({
   rows,
   scrollRef,
   links,

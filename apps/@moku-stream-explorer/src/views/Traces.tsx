@@ -1,10 +1,10 @@
 /** Explore the selected source's filtered frames by protocol identity. @module */
 import * as React from "react";
 
-import { groupTraces } from "./capture/query.ts";
-import { hasId, type TimelineRow } from "./capture/references.ts";
-import { Highlight } from "./TimelineFilters.tsx";
-import { IdLink, type useTimelineLinks } from "./TimelineRows.tsx";
+import { groupTraces } from "../capture/query.ts";
+import { hasId, type TimelineRow } from "../capture/references.ts";
+import { Highlight } from "../components/Filters.tsx";
+import { IdLink, type Links } from "../components/IdLink.tsx";
 
 const axes = ["execution", "request", "cell", "run"] as const;
 
@@ -18,13 +18,12 @@ export function Traces({
 }: {
   rows: readonly TimelineRow[];
   selected?: TimelineRow;
-  links: ReturnType<typeof useTimelineLinks>;
+  links: Links;
   query: string;
   onSelect: (seq: number) => void;
 }) {
   const [axis, setAxis] = React.useState<(typeof axes)[number]>("execution");
   const groups = React.useMemo(() => groupTraces(rows, axis), [rows, axis]);
-  const ref = links.hovered ?? links.pinned;
   return (
     <div className="trace-browser">
       <div className="trace-axis" role="group" aria-label="Group traces by">
@@ -58,7 +57,7 @@ export function Traces({
                 <button
                   key={row.seq}
                   aria-pressed={row.seq === selected?.seq}
-                  data-trace-match={hasId(row, ref)}
+                  data-trace-match={hasId(row, links.active)}
                   onClick={() => onSelect(row.seq)}
                 >
                   <Highlight text={`#${row.seq} ${row.frame.event}`} query={query} />

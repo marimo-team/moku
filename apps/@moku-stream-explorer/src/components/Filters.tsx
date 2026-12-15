@@ -1,10 +1,10 @@
 /** Controls for searching a local capture and combining event, delivery and identity filters. @module */
 import * as React from "react";
 
-import { filterChoices, type Facets } from "./capture/query.ts";
-import type { TimelineRow } from "./capture/references.ts";
+import { filterChoices, type Filters as CaptureFilters } from "../capture/query.ts";
+import type { TimelineRow } from "../capture/references.ts";
 
-import "./timeline-filters.css";
+import "../timeline-filters.css";
 
 /** Mark literal matches and preserve their original spelling. */
 export function Highlight({ text, query }: { text: string; query: string }) {
@@ -35,19 +35,16 @@ function label(field: string) {
 }
 
 /** Render controlled filters against all retained rows, including currently hidden rows. */
-export function TimelineFilters({
+export function Filters({
   rows,
-  query,
-  onQuery,
-  facets,
-  onFacets,
+  filters,
+  onChange,
 }: {
   rows: readonly TimelineRow[];
-  query: string;
-  onQuery: (value: string) => void;
-  facets: Facets;
-  onFacets: (value: Facets) => void;
+  filters: CaptureFilters;
+  onChange: (filters: CaptureFilters) => void;
 }) {
+  const { query, facets } = filters;
   const [open, setOpen] = React.useState(false);
   const choices = React.useMemo(() => filterChoices(open ? rows : []), [open, rows]);
   const [field, setField] = React.useState("event");
@@ -65,7 +62,7 @@ export function TimelineFilters({
     else values.add(value);
     if (values.size) next.set(field, values);
     else next.delete(field);
-    onFacets(next);
+    onChange({ query, facets: next });
   }
 
   return (
@@ -76,7 +73,7 @@ export function TimelineFilters({
           aria-label="Search frames"
           placeholder="Search events, IDs, or payloads"
           value={query}
-          onChange={(e) => onQuery(e.currentTarget.value)}
+          onChange={(e) => onChange({ query: e.currentTarget.value, facets })}
         />
         <button
           type="button"
@@ -142,7 +139,7 @@ export function TimelineFilters({
               {label(field)} {value} ×
             </button>
           ))}
-          <button type="button" onClick={() => onFacets(new Map())}>
+          <button type="button" onClick={() => onChange({ query, facets: new Map() })}>
             Clear filters
           </button>
         </div>

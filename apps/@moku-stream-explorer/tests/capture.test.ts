@@ -34,8 +34,7 @@ Vitest.test(
     const rows: Omit<CaptureRow, "seq">[] = [];
     try {
       await capture(
-        "my host",
-        "a/b",
+        { host: "my host", notebook: "a/b" },
         new AbortController().signal,
         (row) => rows.push(row),
         () => {},
@@ -44,8 +43,7 @@ Vitest.test(
         "http://localhost/api/hosts/my%20host/notebooks/a%2Fb/events",
       );
       await capture(
-        "my host",
-        null,
+        { host: "my host", notebook: null },
         new AbortController().signal,
         () => {},
         () => {},

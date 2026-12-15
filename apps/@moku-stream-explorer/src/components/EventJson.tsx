@@ -1,31 +1,35 @@
 /** Inspect a received frame as syntax-highlighted, foldable JSON. @module */
-import type { Frame } from "@marimo-team/client";
 import * as React from "react";
 
-interface JsonPresentation {
-  text: (value: string) => React.ReactNode;
-  reference: (path: readonly (string | number)[], value: string) => React.ReactNode;
-}
+import type { TimelineRow } from "../capture/references.ts";
+import { Highlight } from "./Filters.tsx";
+import { IdLink, type Links } from "./IdLink.tsx";
 
 function JsonValue({
   value,
   path,
   label,
-  presentation,
+  row,
+  query,
+  links,
 }: {
   value: unknown;
   path: readonly (string | number)[];
-  presentation: JsonPresentation;
+  row: TimelineRow;
+  query: string;
+  links: Links;
   label: string;
 }) {
   const longValue = typeof value === "string" && value.length > 600;
   const [expanded, setExpanded] = React.useState(!longValue);
   const depth = path.length;
-  const { text } = presentation;
+  const text = (value: unknown) => (
+    <Highlight text={JSON.stringify(value)} query={query} />
+  );
   if (value === null || typeof value !== "object") {
     if (typeof value === "string") {
-      const link = presentation.reference(path, value);
-      if (link) return link;
+      const ref = row.refPaths.get(JSON.stringify(path));
+      if (ref) return <IdLink identity={ref} links={links} query={query} json />;
       if (longValue) {
         return (
           <>
@@ -39,9 +43,7 @@ function JsonValue({
                 ? "Collapse value"
                 : `Show ${value.length.toLocaleString()} characters`}
             </button>
-            {expanded && (
-              <span className="json-string">{text(JSON.stringify(value))}</span>
-            )}
+            {expanded && <span className="json-string">{text(value)}</span>}
           </>
         );
       }
@@ -52,7 +54,7 @@ function JsonValue({
         : typeof value === "number"
           ? "number"
           : "literal";
-    return <span className={`json-${kind}`}>{text(JSON.stringify(value))}</span>;
+    return <span className={`json-${kind}`}>{text(value)}</span>;
   }
 
   const array = Array.isArray(value);
@@ -86,14 +88,16 @@ function JsonValue({
               {"\n" + indent + "  "}
               {!array && (
                 <>
-                  <span className="json-key">{text(JSON.stringify(key))}</span>
+                  <span className="json-key">{text(key)}</span>
                   {": "}
                 </>
               )}
               <JsonValue
                 value={child}
                 path={[...path, array ? index : key]}
-                presentation={presentation}
+                row={row}
+                query={query}
+                links={links}
                 label={array ? `${label}[${key}]` : key}
               />
               {index < entries.length - 1 && ","}
@@ -106,22 +110,42 @@ function JsonValue({
   );
 }
 
-/** Display the full event on selection and let the reader fold individual branches. */
-export const EventJson = React.memo(function EventJson({
-  frame,
-  presentation,
+/** Show the original envelope. Only fields with known protocol identities become links. */
+export function EventDetail({
+  row,
+  query,
+  links,
+  children,
 }: {
-  frame: Frame;
-  presentation: JsonPresentation;
+  row: TimelineRow | undefined;
+  query: string;
+  links: Links;
+  children?: React.ReactNode;
 }) {
   return (
-    <code>
-      <JsonValue
-        value={frame}
-        path={[]}
-        presentation={presentation}
-        label="event envelope"
-      />
-    </code>
+    <aside className="tl-detail">
+      <div className="detail-head">
+        <h3>Event JSON</h3>
+        <span>{row && `#${row.seq}`}</span>
+      </div>
+      {children}
+      <pre>
+        {row ? (
+          <code>
+            <JsonValue
+              key={row.seq}
+              row={row}
+              value={row.frame}
+              path={[]}
+              label="event envelope"
+              query={query}
+              links={links}
+            />
+          </code>
+        ) : (
+          "Waiting for a frame…"
+        )}
+      </pre>
+    </aside>
   );
-});
+}

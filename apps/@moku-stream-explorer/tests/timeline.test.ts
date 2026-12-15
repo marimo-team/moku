@@ -7,12 +7,11 @@ import {
   gutterTrace,
   matchesFilters,
   searchSummary,
-  parseFilters,
-  serializeFilters,
   type Facets,
 } from "../src/capture/query.ts";
 import { describeRow } from "../src/capture/references.ts";
 import type { CaptureRow } from "../src/capture/stream.ts";
+import { parseFilters, serializeFilters } from "../src/preferences.ts";
 
 function row(event: string, data: unknown, delivery: CaptureRow["delivery"] = "Live") {
   return describeRow({ seq: 1, delivery, frame: { event, data, id: "cursor-X" } });

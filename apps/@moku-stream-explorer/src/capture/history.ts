@@ -2,7 +2,7 @@
 import * as React from "react";
 
 import { describeRow, type TimelineRow } from "./references.ts";
-import { capture } from "./stream.ts";
+import { capture, sourceKey, type Source } from "./stream.ts";
 
 /** One subscription, including any resets sent by the host. */
 export interface Connection {
@@ -24,8 +24,9 @@ interface History {
 const sources = new Map<string, History>();
 
 /** Start a fresh upstream connection on mount or manual reconnect. */
-export function useCapture(host: string, notebook: string | null) {
-  const key = JSON.stringify([host, notebook]);
+export function useCapture(source: Source) {
+  const key = sourceKey(source);
+  const { host, notebook } = source;
   const [attempt, reconnect] = React.useReducer((n: number) => n + 1, 0);
   const [connections, setConnections] = React.useState<readonly Connection[]>(
     () => sources.get(key)?.connections ?? [],
@@ -64,8 +65,7 @@ export function useCapture(host: string, notebook: string | null) {
 
     publish();
     void capture(
-      host,
-      notebook,
+      { host, notebook },
       controller.signal,
       (row) => {
         pending.push(describeRow({ ...row, seq: ++history.sequence }));

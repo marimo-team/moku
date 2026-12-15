@@ -1,8 +1,8 @@
 /** Preview recorded results and navigate to their supporting frames. @module */
 
-import { type resultOrigins, resultPreview } from "./capture/outputs.ts";
-import type { QueryResult } from "./capture/query.ts";
-import { field } from "./capture/stream.ts";
+import { type resultOrigins, resultPreview } from "../capture/outputs.ts";
+import type { QueryResult } from "../capture/query.ts";
+import { field } from "../capture/stream.ts";
 
 /** Trace matching results back to the execution and source in the full capture. */
 export function OutputTraceback({

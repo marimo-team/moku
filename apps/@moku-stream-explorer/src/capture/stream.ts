@@ -1,6 +1,29 @@
 /** Read a direct notebook connection before event-kind selection or record reduction. @module */
 import * as Client from "@marimo-team/client";
 
+/** A host catalog or a notebook advertised by that host. */
+export interface Source {
+  /** Discovery ID of the host. */
+  readonly host: string;
+  /** Null selects the catalog. */
+  readonly notebook: string | null;
+  /** Last known notebook label if it disappears from the catalog. */
+  readonly name?: string;
+}
+
+/** Keep the same history and filters when a notebook is renamed. */
+export function sourceKey({ host, notebook }: Source) {
+  return JSON.stringify([host, notebook]);
+}
+
+/** Same-origin proxy URL for the selected stream. */
+export function streamUrl({ host, notebook }: Source) {
+  const path = `/api/hosts/${encodeURIComponent(host)}`;
+  const source =
+    notebook === null ? path : `${path}/notebooks/${encodeURIComponent(notebook)}`;
+  return new URL(`${source}/events`, location.origin);
+}
+
 /** A frame in arrival order. The upstream cursor, when present, belongs to the envelope. */
 export interface CaptureRow {
   /** Position in this source, including earlier connections. */
@@ -24,18 +47,13 @@ function isFrame(value: unknown): value is Client.Frame {
 
 /** Follow a notebook stream, or the host catalog when notebook is null. */
 export async function capture(
-  host: string,
-  notebook: string | null,
+  source: Source,
   signal: AbortSignal,
   receive: (row: Omit<CaptureRow, "seq">) => void,
   open: () => void,
 ) {
-  const path = `/api/hosts/${encodeURIComponent(host)}`;
-  const source =
-    notebook === null ? path : `${path}/notebooks/${encodeURIComponent(notebook)}`;
-  const url = new URL(`${source}/events`, location.origin);
   let delivery: CaptureRow["delivery"] = "Snapshot";
-  await Client.sse(url)(
+  await Client.sse(streamUrl(source))(
     { cursor: null, signal },
     {
       open,

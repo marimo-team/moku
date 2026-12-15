@@ -3,8 +3,11 @@ import * as Client from "@marimo-team/client";
 
 /** A frame in arrival order. The upstream cursor, when present, belongs to the envelope. */
 export interface CaptureRow {
+  /** Position in this source, including earlier connections. */
   readonly seq: number;
+  /** The ready frame closes each snapshot. */
   readonly delivery: "Snapshot" | "Live";
+  /** The original SSE envelope. */
   readonly frame: Client.Frame;
 }
 
@@ -24,14 +27,13 @@ export async function capture(
   host: string,
   notebook: string | null,
   signal: AbortSignal,
-  receive: (row: CaptureRow) => void,
+  receive: (row: Omit<CaptureRow, "seq">) => void,
   open: () => void,
 ) {
   const path = `/api/hosts/${encodeURIComponent(host)}`;
   const source =
     notebook === null ? path : `${path}/notebooks/${encodeURIComponent(notebook)}`;
   const url = new URL(`${source}/events`, location.origin);
-  let seq = 0;
   let delivery: CaptureRow["delivery"] = "Snapshot";
   await Client.sse(url)(
     { cursor: null, signal },
@@ -40,9 +42,16 @@ export async function capture(
       message(frame) {
         if (signal.aborted || !isFrame(frame)) return;
         if (frame.event === "reset") delivery = "Snapshot";
-        receive({ seq: ++seq, delivery, frame });
+        receive({ delivery, frame });
         if (frame.event === "ready") delivery = "Live";
       },
     },
   );
+}
+
+/** Read a field without changing the received frame. */
+export function field(value: unknown, name: string): unknown {
+  return value && typeof value === "object"
+    ? Object.getOwnPropertyDescriptor(value, name)?.value
+    : undefined;
 }

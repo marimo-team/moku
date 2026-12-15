@@ -1,6 +1,5 @@
 /** Resolve notebook results to the execution and cell frames observed with them. @module */
-import type { CaptureRow } from "./capture.ts";
-import { field } from "./stream.ts";
+import { type CaptureRow, field } from "./stream.ts";
 
 /** Whether this frame carries a notebook result. */
 export function isResult(row: CaptureRow) {

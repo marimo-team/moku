@@ -1,27 +1,17 @@
-/** Describe a captured frame and query its protocol fields without changing the stream. @module */
-import type { CaptureRow } from "./capture.ts";
+/** Search and group frames without changing the recorded connections. @module */
+import type { Connection } from "./history.ts";
+import { isResult, resultOrigins } from "./outputs.ts";
+import { hasId, type TimelineRow, type TypedId } from "./references.ts";
 import { field } from "./stream.ts";
-
-/** A protocol identity within the selected source. */
-export interface TypedId {
-  readonly type: string;
-  readonly id: string;
-}
-
-/** A frame with labels for the timeline and exact identity locations for its JSON view. */
-export interface TimelineRow extends CaptureRow {
-  readonly refs: readonly TypedId[];
-  /** Keys are JSON-encoded paths from the frame root. Array indexes are numbers. */
-  readonly refPaths: ReadonlyMap<string, TypedId>;
-  readonly summary: string;
-}
 
 /** Checked values within a field are alternatives. Different fields must all match. */
 export type Facets = ReadonlyMap<string, ReadonlySet<string>>;
 
 /** Search text and selected values for one catalog or notebook. */
 export interface Filters {
+  /** Literal search text. An empty string matches all frames. */
   readonly query: string;
+  /** Selected values by field. */
   readonly facets: Facets;
 }
 
@@ -55,125 +45,7 @@ export function parseFilters(raw: string | null): Filters {
   return { query: typeof query === "string" ? query : "", facets };
 }
 
-const recordIds = new Set([
-  "project",
-  "notebook",
-  "runtime",
-  "attachment",
-  "cell",
-  "run",
-  "execution",
-  "output",
-  "console",
-  "input",
-  "variable",
-]);
-type Path = readonly (string | number)[];
-
-function references(row: CaptureRow, member: string) {
-  const { data, event } = row.frame;
-  const refsById = new Map<string, TypedId>();
-  const refPaths = new Map<string, TypedId>();
-
-  function add(type: string, id: unknown, path: Path) {
-    if (typeof id !== "string" || !id) return;
-    const key = JSON.stringify([type, id]);
-    const ref = refsById.get(key) ?? { type, id };
-    refsById.set(key, ref);
-    refPaths.set(JSON.stringify(["data", ...path]), ref);
-  }
-
-  const record = field(data, member);
-  const removed = event.endsWith(".removed");
-  const type = removed ? event.slice(0, -".removed".length) : event;
-  if (recordIds.has(type) && removed) {
-    add(type, field(data, "id"), ["id"]);
-  } else if (recordIds.has(type)) {
-    add(type, field(record, "id"), [member, "id"]);
-  }
-  add("request", field(data, "request_id"), ["request_id"]);
-
-  // Extension payloads and media can contain arbitrary user data with ID-like keys.
-  // Only inspect the record and its known protocol reference fields.
-  if (recordIds.has(event) || event === "document" || event === "analysis") {
-    for (const type of recordIds) {
-      const key = type + "_id";
-      add(type, field(record, key), [member, key]);
-    }
-  }
-  if (event === "execution") {
-    add("execution", field(record, "caused_by_id"), [member, "caused_by_id"]);
-  }
-  if (event === "variable") {
-    add("execution", field(field(record, "revision"), "execution_id"), [
-      member,
-      "revision",
-      "execution_id",
-    ]);
-  }
-  if (event === "document" || event === "run") {
-    const document = event === "document";
-    const ids = document
-      ? field(record, "order")
-      : field(field(record, "origin"), "cell_ids");
-    const path = document ? [member, "order"] : [member, "origin", "cell_ids"];
-    if (Array.isArray(ids))
-      ids.forEach((id, index) => add("cell", id, [...path, index]));
-  }
-  return { refs: [...refsById.values()], refPaths };
-}
-
-function string(value: unknown) {
-  return typeof value === "string" ? value.trim() : "";
-}
-
-function describe(row: CaptureRow, record: unknown) {
-  const kind = row.frame.event;
-  const status = string(field(field(record, "state"), "status"));
-  switch (kind) {
-    case "execution":
-      return [string(field(record, "cell_id")), status].filter(Boolean).join(" · ");
-    case "output":
-      return string(field(field(record, "media"), "mimetype"));
-    case "console": {
-      const content = field(record, "content");
-      return (
-        string(field(content, "text")) ||
-        string(field(field(content, "media"), "mimetype"))
-      );
-    }
-    case "custom":
-      return string(field(record, "type"));
-    case "cell":
-      return string(field(record, "id"));
-    case "ready":
-      return "Snapshot complete";
-    case "reset":
-      return "New snapshot";
-    default:
-      return (
-        status ||
-        string(field(record, "path")) ||
-        string(field(record, "name")) ||
-        string(field(record, "id")) ||
-        string(field(record, "op")) ||
-        string(field(row.frame.data, "id")) ||
-        string(field(row.frame.data, "request_id"))
-      );
-  }
-}
-
-/** Read protocol identities and a short label while retaining the full received frame. */
-export function describeRow(row: CaptureRow): TimelineRow {
-  const member = row.frame.event;
-  return {
-    ...row,
-    ...references(row, member),
-    summary: describe(row, field(row.frame.data, member)),
-  };
-}
-
-const serialized = new WeakMap<CaptureRow["frame"], string>();
+const serialized = new WeakMap<TimelineRow["frame"], string>();
 
 function searchData(row: TimelineRow) {
   const previous = serialized.get(row.frame);
@@ -264,9 +136,75 @@ export function gutterTrace(
       );
   for (const ref of candidates) {
     if (ref.type !== "request" && ref.type !== "execution") continue;
-    const members = rows.filter((member) =>
-      member.refs.some((id) => id.type === ref.type && id.id === ref.id),
-    );
+    const members = rows.filter((member) => hasId(member, ref));
     if (members.length > 1) return { ref, members };
   }
 }
+
+/** Offer values from the full capture even when filters hide every row. */
+export function filterChoices(rows: readonly TimelineRow[]) {
+  const choices = new Map<string, Set<string>>([
+    ["event", new Set()],
+    ["delivery", new Set()],
+  ]);
+  function add(field: string, value: string) {
+    let values = choices.get(field);
+    if (!values) {
+      values = new Set();
+      choices.set(field, values);
+    }
+    values.add(value);
+  }
+  for (const row of rows) {
+    add("event", row.frame.event);
+    add("delivery", row.delivery);
+    for (const ref of row.refs) add(ref.type, ref.id);
+  }
+  return choices;
+}
+
+/** Index newest-first connections once per batch. Origins depend on arrival order. */
+export function indexCapture(connections: readonly Connection[]) {
+  const rows = connections.flatMap((connection) => connection.rows);
+  const connectionBySeq = new Map<number, number>();
+  for (const connection of connections) {
+    for (const row of connection.rows) connectionBySeq.set(row.seq, connection.id);
+  }
+  const origins = resultOrigins(
+    ...connections.map((connection) => connection.rows).reverse(),
+  );
+  return { connections, rows, connectionBySeq, origins };
+}
+
+/** Filter each connection separately so empty connections stay visible in Timeline. */
+export function queryCapture(
+  capture: ReturnType<typeof indexCapture>,
+  { query, facets }: Filters,
+  resultsOnly = false,
+) {
+  // A result can link to a matching execution outside the results view.
+  const matches = new Map<number, TimelineRow>();
+  let total = 0;
+  const groups = capture.connections.map((connection) => {
+    const visible: TimelineRow[] = [];
+    for (const row of connection.rows) {
+      const include = !resultsOnly || isResult(row);
+      if (include) total++;
+      if (!matchesFilters(row, query, facets)) continue;
+      matches.set(row.seq, row);
+      if (include) visible.push(row);
+    }
+    return { connection, visible };
+  });
+  const visible = groups.flatMap((group) => group.visible);
+  function selected(seq: number | null) {
+    if (seq === null && !resultsOnly) return groups[0]?.visible.at(-1);
+    const row = seq === null ? undefined : matches.get(seq);
+    if (row && (!resultsOnly || isResult(row))) return row;
+    return visible[0];
+  }
+  return { groups, total, visible, selected, matches };
+}
+
+/** Matching frames in display order, grouped by connection. */
+export type QueryResult = ReturnType<typeof queryCapture>;

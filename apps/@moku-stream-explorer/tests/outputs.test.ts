@@ -1,7 +1,7 @@
 import * as Vitest from "vite-plus/test";
 
-import type { CaptureRow } from "../src/capture.ts";
-import { resultOrigins, resultPreview } from "../src/outputs.ts";
+import { resultOrigins, resultPreview } from "../src/capture/outputs.ts";
+import type { CaptureRow } from "../src/capture/stream.ts";
 
 function frame(seq: number, event: string, record: unknown): CaptureRow {
   return { seq, delivery: "Live", frame: { event, data: { [event]: record } } };

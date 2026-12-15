@@ -1,19 +1,24 @@
 /** Keep direct connections for the lifetime of this explorer tab. @module */
 import * as React from "react";
 
-import { capture } from "./capture.ts";
-import { describeRow, type TimelineRow } from "./timeline.ts";
+import { describeRow, type TimelineRow } from "./references.ts";
+import { capture } from "./stream.ts";
 
-interface Connection {
+/** One subscription, including any resets sent by the host. */
+export interface Connection {
+  /** Connection number within this source. */
   readonly id: number;
+  /** Local time when the subscription started. */
   readonly started: Date;
+  /** Frames in arrival order. */
   readonly rows: readonly TimelineRow[];
+  /** Current connection state or transport error. */
   readonly status: string;
 }
 
 interface History {
-  connections: readonly Connection[];
   sequence: number;
+  connections: readonly Connection[];
 }
 
 const sources = new Map<string, History>();

@@ -1,7 +1,8 @@
 /** Explore the selected source's filtered frames by protocol identity. @module */
 import * as React from "react";
 
-import { groupTraces, type TimelineRow } from "./timeline.ts";
+import { groupTraces } from "./capture/query.ts";
+import { hasId, type TimelineRow } from "./capture/references.ts";
 import { Highlight } from "./TimelineFilters.tsx";
 import { IdLink, type useTimelineLinks } from "./TimelineRows.tsx";
 
@@ -57,10 +58,7 @@ export function Traces({
                 <button
                   key={row.seq}
                   aria-pressed={row.seq === selected?.seq}
-                  data-trace-match={
-                    !!ref &&
-                    row.refs.some((r) => r.type === ref.type && r.id === ref.id)
-                  }
+                  data-trace-match={hasId(row, ref)}
                   onClick={() => onSelect(row.seq)}
                 >
                   <Highlight text={`#${row.seq} ${row.frame.event}`} query={query} />

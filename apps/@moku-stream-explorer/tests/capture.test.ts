@@ -1,7 +1,7 @@
 import * as Vitest from "vite-plus/test";
 
-import { capture, type CaptureRow } from "../src/capture.ts";
-import { resultOrigins } from "../src/outputs.ts";
+import { resultOrigins } from "../src/capture/outputs.ts";
+import { capture, type CaptureRow } from "../src/capture/stream.ts";
 
 Vitest.test(
   "preserves unknown events and repeated cursors across ready and reset",
@@ -31,7 +31,7 @@ Vitest.test(
     );
     Vitest.vi.stubGlobal("fetch", fetch);
     Vitest.vi.stubGlobal("location", new URL("http://localhost"));
-    const rows: CaptureRow[] = [];
+    const rows: Omit<CaptureRow, "seq">[] = [];
     try {
       await capture(
         "my host",
@@ -54,7 +54,6 @@ Vitest.test(
         "http://localhost/api/hosts/my%20host/events",
       );
       Vitest.expect(rows.map((r) => r.frame)).toEqual(frames);
-      Vitest.expect(rows.map((r) => r.seq)).toEqual([1, 2, 3, 4, 5, 6]);
       Vitest.expect(rows.map((r) => r.delivery)).toEqual([
         "Snapshot",
         "Snapshot",

@@ -1,20 +1,12 @@
 /** Inspect recorded frames and follow typed references in a notebook or catalog. @module */
 import * as React from "react";
 
+import { gutterTrace, searchSummary } from "./capture/query.ts";
+import { sameId, hasId, type TimelineRow, type TypedId } from "./capture/references.ts";
 import { EventJson } from "./EventJson.tsx";
-import {
-  gutterTrace,
-  searchSummary,
-  type TimelineRow,
-  type TypedId,
-} from "./timeline.ts";
 import { Highlight } from "./TimelineFilters.tsx";
 
 import "./timeline-rows.css";
-
-function sameId(a: TypedId | null | undefined, b: TypedId | null | undefined) {
-  return a != null && a.type === b?.type && a.id === b.id;
-}
 
 /** Share one pinned identity and a transient pointer or keyboard preview across the timeline. */
 export function useTimelineLinks() {
@@ -217,8 +209,8 @@ export function TimelineRows({
       <tbody>
         {rows.map((row) => {
           const event = row.frame.event;
-          const related = row.refs.some((ref) => sameId(ref, active));
-          const branch = row.refs.some((ref) => sameId(ref, trace?.ref));
+          const related = hasId(row, active);
+          const branch = hasId(row, trace?.ref);
           const summary = searchSummary(row, query);
           return (
             <tr
@@ -362,7 +354,7 @@ export function TimelineEdges({
   React.useLayoutEffect(() => {
     const view = scrollRef.current;
     if (!view || !hovered) return;
-    const matches = rows.filter((row) => row.refs.some((ref) => sameId(ref, hovered)));
+    const matches = rows.filter((row) => hasId(row, hovered));
     const update = () => {
       const bounds = view.getBoundingClientRect();
       const headers = Array.from(

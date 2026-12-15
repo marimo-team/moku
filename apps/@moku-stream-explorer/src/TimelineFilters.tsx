@@ -1,7 +1,8 @@
 /** Controls for searching a local capture and combining event, delivery and identity filters. @module */
 import * as React from "react";
 
-import type { Facets, TimelineRow } from "./timeline.ts";
+import { filterChoices, type Facets } from "./capture/query.ts";
+import type { TimelineRow } from "./capture/references.ts";
 
 import "./timeline-filters.css";
 
@@ -25,27 +26,6 @@ export function Highlight({ text, query }: { text: string; query: string }) {
       {text.slice(start)}
     </>
   );
-}
-
-function filterChoices(rows: readonly TimelineRow[]) {
-  const choices = new Map<string, Set<string>>([
-    ["event", new Set()],
-    ["delivery", new Set()],
-  ]);
-  function add(field: string, value: string) {
-    let values = choices.get(field);
-    if (!values) {
-      values = new Set();
-      choices.set(field, values);
-    }
-    values.add(value);
-  }
-  for (const row of rows) {
-    add("event", row.frame.event);
-    add("delivery", row.delivery);
-    for (const ref of row.refs) add(ref.type, ref.id);
-  }
-  return choices;
 }
 
 function label(field: string) {

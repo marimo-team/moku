@@ -1,14 +1,16 @@
 /** Explore unfiltered frames from a single host catalog or notebook. @module */
 import * as React from "react";
 
-import { isResult, resultOrigins } from "./outputs.ts";
-import { OutputTraceback } from "./OutputTraceback.tsx";
+import { useCapture } from "./capture/history.ts";
+import { isResult } from "./capture/outputs.ts";
 import {
   type Filters,
-  matchesFilters,
+  indexCapture,
+  queryCapture,
   parseFilters,
   serializeFilters,
-} from "./timeline.ts";
+} from "./capture/query.ts";
+import { OutputTraceback } from "./OutputTraceback.tsx";
 import { TimelineFilters } from "./TimelineFilters.tsx";
 import {
   TimelineDetail,
@@ -17,7 +19,6 @@ import {
   useTimelineLinks,
 } from "./TimelineRows.tsx";
 import { Traces } from "./Traces.tsx";
-import { useCapture } from "./useCapture.ts";
 
 import "./host-timeline.css";
 
@@ -74,39 +75,24 @@ export function HostTimeline({
   const scroll = React.useRef<HTMLDivElement>(null);
   const jumpTarget = React.useRef<number | null>(null);
 
-  const rows = React.useMemo(() => connections.flatMap((c) => c.rows), [connections]);
-  const groups = React.useMemo(
-    () =>
-      connections.map((connection) => ({
-        connection,
-        visible: connection.rows.filter((row) => matchesFilters(row, query, facets)),
-      })),
-    [connections, query, facets],
+  const capture = React.useMemo(() => indexCapture(connections), [connections]);
+  const resultsOnly = view === "Output traceback";
+  const { groups, visible, matches, selected, total } = React.useMemo(
+    () => queryCapture(capture, { query, facets }, resultsOnly),
+    [capture, query, facets, resultsOnly],
   );
-  const visible = React.useMemo(() => groups.flatMap((g) => g.visible), [groups]);
   const latest = connections[0];
-  const selected = visible.find((r) => r.seq === selection);
-  const active =
-    view === "Output traceback"
-      ? selected && isResult(selected)
-        ? selected
-        : visible.find(isResult)
-      : selection === null
-        ? groups[0]?.visible.at(-1)
-        : (selected ?? visible[0]);
-  const origins = React.useMemo(
-    () => resultOrigins(...connections.map((c) => c.rows).reverse()),
-    [connections],
-  );
-  const execution = active && origins.get(active.seq)?.execution;
+  const active = selected(selection);
+  const execution = active && capture.origins.get(active.seq)?.execution;
 
   function jump(seq: number) {
-    const group = groups.find((g) => g.connection.rows.some((row) => row.seq === seq));
-    if (!group) return;
-    if (!group.visible.some((row) => row.seq === seq)) {
+    const connection = capture.connectionBySeq.get(seq);
+    if (connection === undefined) return;
+    // Reveal a hidden target without overwriting the saved filters.
+    if (!matches.has(seq)) {
       setFilters({ query: "", facets: new Map() });
     }
-    setExpanded((previous) => new Set(previous).add(group.connection.id));
+    setExpanded((previous) => new Set(previous).add(connection));
     show("Timeline");
     jumpTarget.current = seq;
     select(seq);
@@ -155,16 +141,14 @@ export function HostTimeline({
         </p>
       )}
       <TimelineFilters
-        rows={rows}
+        rows={capture.rows}
         query={query}
         onQuery={(query) => saveFilters({ query, facets })}
         facets={facets}
         onFacets={(facets) => saveFilters({ query, facets })}
       />
       <div className="capture-count">
-        {view === "Output traceback"
-          ? `${visible.filter(isResult).length} of ${rows.filter(isResult).length} results`
-          : `${visible.length} of ${rows.length} frames`}
+        {visible.length} of {total} {resultsOnly ? "results" : "frames"}
         {links.pinned && (
           <button onClick={() => links.pin(null)}>
             Unpin {links.pinned.type} {links.pinned.id}
@@ -175,7 +159,7 @@ export function HostTimeline({
         {view === "Output traceback" ? (
           <OutputTraceback
             groups={groups}
-            origins={origins}
+            origins={capture.origins}
             selected={active?.seq}
             onSelect={select}
             onJump={jump}

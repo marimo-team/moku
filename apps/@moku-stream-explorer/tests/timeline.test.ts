@@ -1,16 +1,18 @@
 import * as Vitest from "vite-plus/test";
 
-import type { CaptureRow } from "../src/capture.ts";
 import {
-  describeRow,
   groupTraces,
+  indexCapture,
+  queryCapture,
   gutterTrace,
   matchesFilters,
   searchSummary,
   parseFilters,
   serializeFilters,
   type Facets,
-} from "../src/timeline.ts";
+} from "../src/capture/query.ts";
+import { describeRow } from "../src/capture/references.ts";
+import type { CaptureRow } from "../src/capture/stream.ts";
 
 function row(event: string, data: unknown, delivery: CaptureRow["delivery"] = "Live") {
   return describeRow({ seq: 1, delivery, frame: { event, data, id: "cursor-X" } });
@@ -196,5 +198,39 @@ Vitest.test(
     Vitest.expect(
       parseFilters('{"query":42,"facets":{"cell":[],"event":[false]}}'),
     ).toEqual(parseFilters(null));
+  },
+);
+
+Vitest.test(
+  "a filtered result still links to its execution and an earlier cell revision",
+  () => {
+    const cell = { id: "c", code: "1 + 1", code_fingerprint: "v1" };
+    const source = row("cell", { cell });
+    const execution = {
+      ...row("execution", {
+        execution: { id: "e", cell_id: "c", code_fingerprint: "v1" },
+      }),
+      seq: 2,
+    };
+    const output = { ...row("output", { output: { execution_id: "e" } }), seq: 3 };
+    const capture = indexCapture([
+      { id: 2, started: new Date(), status: "Connected", rows: [execution, output] },
+      { id: 1, started: new Date(), status: "Closed", rows: [source] },
+    ]);
+    const filters = { query: "", facets: new Map([["event", new Set(["output"])]]) };
+    const timeline = queryCapture(capture, filters);
+    Vitest.expect(timeline.total).toBe(3);
+    Vitest.expect(timeline.groups.map((group) => group.visible)).toEqual([
+      [output],
+      [],
+    ]);
+    Vitest.expect(timeline.matches.has(source.seq)).toBe(false);
+    Vitest.expect(capture.origins.get(output.seq)).toEqual({ execution, source });
+    Vitest.expect(capture.connectionBySeq.get(source.seq)).toBe(1);
+
+    const results = queryCapture(capture, { query: "", facets: new Map() }, true);
+    Vitest.expect(results.total).toBe(1);
+    Vitest.expect(results.selected(execution.seq)).toBe(output);
+    Vitest.expect(results.matches.has(execution.seq)).toBe(true);
   },
 );

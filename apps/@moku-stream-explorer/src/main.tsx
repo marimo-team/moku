@@ -3,11 +3,11 @@ import type { HostSummary } from "@moku/proxy";
 import * as React from "react";
 import { createRoot } from "react-dom/client";
 
+import { field } from "./capture/stream.ts";
 import { useCatalog } from "./catalog.ts";
 import { discover } from "./discovery.ts";
 import { HostNotebooks } from "./HostNotebooks.tsx";
 import { HostTimeline } from "./HostTimeline.tsx";
-import { field } from "./stream.ts";
 
 import "./style.css";
 

@@ -43,7 +43,7 @@ export function HostNotebooks({
             <NotebookRow
               key={notebook.id}
               notebook={notebook}
-              connectionId={connection.id}
+              connection={connection}
               workspace={workspace}
               views={views}
             />

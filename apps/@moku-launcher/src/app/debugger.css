@@ -1,0 +1,170 @@
+.debug-page .add-host-button {
+  max-width: min(40vw, 320px);
+  white-space: nowrap;
+}
+.debug-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  flex-wrap: wrap;
+  font-size: 13px;
+}
+.debug-toolbar > span,
+.debug-page small {
+  font-size: 12px;
+  color: var(--launcher-muted);
+}
+.debug-toolbar [data-live="true"] {
+  color: #177356;
+}
+.debug-toolbar > button,
+.debug-panes {
+  border: 1px solid var(--launcher-border);
+  border-radius: 8px;
+  background: white;
+  color: inherit;
+}
+.debug-toolbar > button {
+  padding: 8px 12px;
+}
+.debug-search {
+  flex: 1;
+  min-width: min(220px, 100%);
+}
+.debug-search input {
+  width: 100%;
+  color: inherit;
+  padding: 8px 12px;
+  border: 1px solid var(--launcher-border);
+  border-radius: 8px;
+}
+.debug-search input::highlight(moku-filter) {
+  background-color: #eaf1ff;
+  color: #2457a4;
+}
+.open-menu.debug-suggestions {
+  width: min(260px, var(--anchor-width));
+  max-height: min(220px, var(--available-height));
+  min-width: 0;
+}
+.debug-toolbar > button:hover,
+.debug-rows button:hover {
+  background: var(--launcher-hover);
+}
+.debug-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 285px;
+  overflow: hidden;
+  margin-bottom: 8px;
+}
+.debug-rows {
+  height: clamp(340px, calc(100dvh - 186px), 870px);
+  overflow: auto;
+}
+.debug-rows:only-child {
+  grid-column: 1 / -1;
+}
+.debug-columns,
+.debug-rows button {
+  display: grid;
+  grid-template-columns: 108px 90px minmax(150px, 1fr) 108px 76px;
+  align-items: center;
+  text-align: left;
+  border: 0;
+  border-bottom: 1px solid #f2f0ec;
+  background: none;
+  padding: 6px 14px;
+  min-width: 560px;
+  width: 100%;
+}
+.debug-columns {
+  position: sticky;
+  top: 0;
+  background: var(--launcher-canvas);
+  font-size: 12px;
+  font-weight: 550;
+}
+.debug-rows button[aria-pressed="true"] {
+  background: #ecf2ff;
+  box-shadow: inset 3px 0 #537bb3;
+}
+.debug-rows button,
+.debug-panes dd {
+  font:
+    12px/1.5 ui-monospace,
+    Menlo,
+    monospace;
+}
+.debug-rows time,
+.debug-rows button span {
+  color: #726c66;
+}
+.debug-rows b {
+  font:
+    550 12px "Inter Variable",
+    sans-serif;
+  text-transform: capitalize;
+  color: #117355;
+}
+.debug-rows [data-kind="request"] b {
+  color: #7543b1;
+}
+.debug-rows [data-kind="response"] b {
+  color: #225eae;
+}
+.debug-rows strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+.debug-panes aside {
+  border-left: 1px solid var(--launcher-border);
+  padding: 20px;
+  overflow-wrap: anywhere;
+}
+.debug-panes h2,
+.debug-panes dt {
+  color: var(--launcher-muted);
+  font-size: 12px;
+  font-weight: 500;
+  margin: 0;
+}
+.debug-panes h2::first-letter {
+  text-transform: uppercase;
+}
+.debug-panes h3 {
+  font-size: 17px;
+  letter-spacing: -0.5px;
+  margin: 12px 0;
+}
+.debug-panes dd {
+  margin: 3px 0 14px;
+}
+.debug-panes dd button {
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  overflow-wrap: anywhere;
+  color: #225eae;
+}
+@media (max-width: 900px) {
+  .debug-page .view-host,
+  .debug-page .view-host + span {
+    display: none;
+  }
+  .debug-panes {
+    grid-template-columns: 1fr;
+  }
+  .debug-panes aside {
+    border-top: 1px solid var(--launcher-border);
+  }
+  .debug-rows {
+    height: 50dvh;
+  }
+}
+.debug-toolbar button[aria-pressed="true"] {
+  background: #393632;
+  color: white;
+}

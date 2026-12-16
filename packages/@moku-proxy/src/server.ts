@@ -12,6 +12,7 @@ import type * as Discovery from "@marimo-team/client/protocol";
 import * as Protocol from "@marimo-team/host-protocol/Schemas";
 import { Schema } from "effect";
 
+import * as Debugger from "./internal/debugger.ts";
 import * as Forward from "./internal/forward.ts";
 import { json, readBody } from "./internal/http.ts";
 import type { ManagedServer } from "./internal/managed.ts";
@@ -69,6 +70,10 @@ const hostId = (value: string) =>
  * Use `launchKey` to establish a browser session through `/api/session`.
  * Call `close()` on shutdown to abort upstream requests and discard manual
  * connections. Host credentials remain on the server.
+ *
+ * For local hosts, `GET /api/hosts/:id/debug/open?file=…` opens
+ * its editor through a local proxy. `GET /api/hosts/:id/debug` streams metadata
+ * from those editor tabs as server-sent events.
  */
 export function createApi({
   origin,
@@ -82,6 +87,15 @@ export function createApi({
   const manual = new Map<string, Connection>();
   const requests = new Map<AbortController, NodeHttp.ServerResponse>();
   const marimo = Marimo.create(requests, clientName);
+  function isAuthenticated(req: NodeHttp.IncomingMessage) {
+    const cookie = req.headers.cookie
+      ?.split(";")
+      .map((part) => part.trim())
+      .find((part) => part.startsWith(`${cookieName}=`))
+      ?.slice(cookieName.length + 1);
+    return matches(cookie, sessionKey);
+  }
+  const editors = new Map<string, ReturnType<typeof Debugger.create>>();
   let known = new Map<string, Connection>();
   let discovering: Promise<Map<string, Connection>> | undefined;
   let closed = false;
@@ -103,6 +117,12 @@ export function createApi({
     };
     if (server?.host) add(server.host);
     for await (const host of discover()) add(host);
+    for (const [id, editor] of editors) {
+      if (!found.has(id)) {
+        editor.close();
+        editors.delete(id);
+      }
+    }
     if (!closed) known = found;
     return found;
   }
@@ -147,12 +167,7 @@ export function createApi({
       );
       return json(res, 200, { authenticated: true });
     }
-    const cookie = req.headers.cookie
-      ?.split(";")
-      .map((part) => part.trim())
-      .find((part) => part.startsWith(`${cookieName}=`))
-      ?.slice(cookieName.length + 1);
-    if (!matches(cookie, sessionKey)) {
+    if (!isAuthenticated(req)) {
       return json(res, 401, {
         code: "session-required",
         error: "Open the authenticated launch link from your terminal.",
@@ -203,6 +218,27 @@ export function createApi({
 
     const match = /^\/api\/hosts\/([a-f0-9]{24})(\/.*)$/.exec(url.pathname);
     const path = match?.[2] ?? "";
+    if (
+      match &&
+      req.method === "GET" &&
+      (path === "/debug" || path === "/debug/open")
+    ) {
+      const host = await connection(match[1]);
+      if (closed || host?.summary.source !== "local")
+        return json(res, 404, { error: "Local host unavailable." });
+      let editor = editors.get(match[1]);
+      if (!editor) {
+        editor = Debugger.create(new URL(host.summary.url), isAuthenticated);
+        editors.set(match[1], editor);
+      }
+      if (path === "/debug")
+        return editor.subscribe(res, Number(req.headers["last-event-id"] ?? 0));
+      const file = url.searchParams.get("file");
+      if (!file) return json(res, 400, { error: "Choose a notebook." });
+      const location = await editor.open(file);
+      res.writeHead(302, { Location: location, "Cache-Control": "no-store" });
+      return res.end();
+    }
     if (match && path.startsWith("/marimo/")) {
       const host = await connection(match[1]);
       if (!host)
@@ -304,6 +340,8 @@ export function createApi({
         request.abort();
         response.destroy();
       }
+      for (const editor of editors.values()) editor.close();
+      editors.clear();
       marimo.close();
       manual.clear();
       known.clear();

@@ -28,8 +28,6 @@ export interface HostSummary {
   url: string;
   source: "local" | "manual";
   pid?: number;
-  /** True for the host Moku started. Omitted when editor tracing is unavailable. */
-  debug?: boolean;
 }
 
 type Connection = { summary: HostSummary; token: string };
@@ -62,9 +60,6 @@ function normalizeHostUrl(input: string) {
   return url.href.replace(/\/+$/, "");
 }
 
-const localHostId = (host: Discovery.HostRecordOutput) =>
-  hostId(`${host.url}:${host.process.pid}:${host.process.started_at}`);
-
 const hostId = (value: string) =>
   NodeCrypto.createHash("sha256").update(value).digest("hex").slice(0, 24);
 
@@ -76,7 +71,7 @@ const hostId = (value: string) =>
  * Call `close()` on shutdown to abort upstream requests and discard manual
  * connections. Host credentials remain on the server.
  *
- * When a host advertises `debug`, `GET /api/hosts/:id/debug/open?file=…` opens
+ * For local hosts, `GET /api/hosts/:id/debug/open?file=…` opens
  * its editor through a local proxy. `GET /api/hosts/:id/debug` streams metadata
  * from those editor tabs as server-sent events.
  */
@@ -100,16 +95,15 @@ export function createApi({
       ?.slice(cookieName.length + 1);
     return matches(cookie, sessionKey);
   }
-  const editorProxy = Debugger.create(isAuthenticated);
+  const editors = new Map<string, ReturnType<typeof Debugger.create>>();
   let known = new Map<string, Connection>();
   let discovering: Promise<Map<string, Connection>> | undefined;
   let closed = false;
 
   async function scan() {
     const found = new Map<string, Connection>();
-    const managedId = server?.host && localHostId(server.host);
     const add = (host: Discovery.HostRecordOutput) => {
-      const id = localHostId(host);
+      const id = hostId(`${host.url}:${host.process.pid}:${host.process.started_at}`);
       found.set(id, {
         summary: {
           id,
@@ -117,13 +111,18 @@ export function createApi({
           url: host.url,
           source: "local",
           pid: host.process.pid,
-          ...(id === managedId && { debug: true }),
         },
         token: host.token,
       });
     };
     if (server?.host) add(server.host);
     for await (const host of discover()) add(host);
+    for (const [id, editor] of editors) {
+      if (!found.has(id)) {
+        editor.close();
+        editors.delete(id);
+      }
+    }
     if (!closed) known = found;
     return found;
   }
@@ -224,16 +223,19 @@ export function createApi({
       req.method === "GET" &&
       (path === "/debug" || path === "/debug/open")
     ) {
-      const managed = server?.host;
-      if (!managed || match[1] !== localHostId(managed))
-        return json(res, 404, {
-          error: "Debugging is available only for the managed host.",
-        });
+      const host = await connection(match[1]);
+      if (closed || host?.summary.source !== "local")
+        return json(res, 404, { error: "Local host unavailable." });
+      let editor = editors.get(match[1]);
+      if (!editor) {
+        editor = Debugger.create(new URL(host.summary.url), isAuthenticated);
+        editors.set(match[1], editor);
+      }
       if (path === "/debug")
-        return editorProxy.subscribe(res, Number(req.headers["last-event-id"] ?? 0));
+        return editor.subscribe(res, Number(req.headers["last-event-id"] ?? 0));
       const file = url.searchParams.get("file");
       if (!file) return json(res, 400, { error: "Choose a notebook." });
-      const location = await editorProxy.open(managed.url, file);
+      const location = await editor.open(file);
       res.writeHead(302, { Location: location, "Cache-Control": "no-store" });
       return res.end();
     }
@@ -338,7 +340,8 @@ export function createApi({
         request.abort();
         response.destroy();
       }
-      editorProxy.close();
+      for (const editor of editors.values()) editor.close();
+      editors.clear();
       marimo.close();
       manual.clear();
       known.clear();

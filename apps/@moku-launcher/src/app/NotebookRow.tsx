@@ -64,7 +64,7 @@ export function NotebookRow({
             <Menu.Item disabled={!canOpen || host.pending} onSelect={() => host.open()}>
               {host.pending ? "Opening…" : "Host"} <span aria-hidden="true">↗</span>
             </Menu.Item>
-            {connection.debug && file && (
+            {connection.source === "local" && file && (
               <Menu.Item
                 onSelect={() => {
                   const query = new URLSearchParams({ file });

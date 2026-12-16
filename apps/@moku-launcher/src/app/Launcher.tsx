@@ -30,7 +30,9 @@ export function Launcher({
   );
   const [query] = ReactRouter.useSearchParams();
   const debugHostId = query.get("debugHost");
-  const connection = connections.find((host) => host.debug && host.id === debugHostId);
+  const connection = connections.find(
+    (host) => host.source === "local" && host.id === debugHostId,
+  );
   if (connection)
     return (
       <React.Suspense fallback={<main className="empty-state">Opening debugger…</main>}>

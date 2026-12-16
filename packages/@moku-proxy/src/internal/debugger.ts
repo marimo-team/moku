@@ -1,5 +1,5 @@
 /**
- * Forward traffic between the native editor and the host Moku started.
+ * Forward traffic between the native editor and a discovered local host.
  *
  * The debugger reads a separate stream of metadata. Request bodies, cell
  * source, widget values, and outputs stay out of the trace.
@@ -37,8 +37,7 @@ const decodeEditorFrame = Schema.decodeUnknownOption(
   Schema.fromJsonString(EditorFrame),
 );
 
-function operationName(req: NodeHttp.IncomingMessage) {
-  const prefix = "/api/marimo/v1";
+function operationName(req: NodeHttp.IncomingMessage, prefix: string) {
   if (req.method === "GET" || !req.url?.startsWith(prefix + "/")) return;
   try {
     const route = Routes.match(req.method, req.url.slice(prefix.length).split("?")[0]);
@@ -55,7 +54,23 @@ function operationName(req: NodeHttp.IncomingMessage) {
 }
 
 /** Creates a proxy that shares one trace across editor tabs opened through it. */
-export function create(isAuthenticated: (req: NodeHttp.IncomingMessage) => boolean) {
+export function create(
+  upstream: URL,
+  isAuthenticated: (req: NodeHttp.IncomingMessage) => boolean,
+) {
+  const basePath = upstream.pathname.replace(/\/api\/marimo\/v1$/, "");
+  // marimo scopes its editor session by port and base path. Leave other local cookies behind.
+  const session =
+    "session_" + (upstream.port || "80") + basePath.replaceAll("/", "_") + "=";
+  function editorCookie(req: NodeHttp.IncomingMessage) {
+    return (
+      req.headers.cookie
+        ?.split(";")
+        .map((part) => part.trim())
+        .find((part) => part.startsWith(session)) ?? ""
+    );
+  }
+
   let seq = 0;
   let editors = 0;
   const entries: Trace.Entry[] = [];
@@ -85,7 +100,6 @@ export function create(isAuthenticated: (req: NodeHttp.IncomingMessage) => boole
 
   const sockets = new WebSocketServer({ noServer: true });
   let origin = "";
-  let upstream: URL;
   function isAllowed(req: NodeHttp.IncomingMessage) {
     return (
       origin === "http://" + req.headers.host &&
@@ -96,18 +110,24 @@ export function create(isAuthenticated: (req: NodeHttp.IncomingMessage) => boole
   }
   const server = NodeHttp.createServer((req, res) => {
     if (!isAllowed(req)) return res.writeHead(403).end();
-    const headers = { ...req.headers, host: upstream.host };
-    delete headers.cookie;
+    const headers = { ...req.headers, host: upstream.host, cookie: editorCookie(req) };
     if (headers.origin) headers.origin = upstream.origin;
-    const name = operationName(req);
+    // The login form drops the notebook's return URL when it posts.
+    let path = req.url;
+    if (
+      req.method === "POST" &&
+      path === basePath + "/auth/login" &&
+      headers.referer?.startsWith(origin + path + "?next=")
+    )
+      path = headers.referer.slice(origin.length);
+    const name = operationName(req, upstream.pathname);
     const request = req.headers["idempotency-key"]?.toString().slice(0, 128);
     const started = performance.now();
     if (name) record({ kind: "command", name, request, detail: req.method });
     const outgoing = NodeHttp.request(
+      upstream,
       {
-        hostname: upstream.hostname,
-        port: upstream.port,
-        path: req.url,
+        path,
         method: req.method,
         headers,
       },
@@ -140,9 +160,10 @@ export function create(isAuthenticated: (req: NodeHttp.IncomingMessage) => boole
     const path = req.url;
     if (path.includes("#")) return socket.destroy();
     sockets.handleUpgrade(req, socket, head, (browser) => {
-      const editor = path.split("?")[0] === "/ws";
+      const editor = path.split("?")[0] === basePath + "/ws";
       const host = new WebSocket("ws://" + upstream.host + path, {
         origin: upstream.origin,
+        headers: { cookie: editorCookie(req) },
       });
       browser.pause();
       host.once("open", () => {
@@ -183,17 +204,14 @@ export function create(isAuthenticated: (req: NodeHttp.IncomingMessage) => boole
 
   let listening: Promise<unknown[]> | undefined;
   return {
-    /** Returns an editor URL. The first call binds the proxy to the managed host. */
-    async open(host: string, file: string) {
-      if (!listening) {
-        upstream = new URL(host);
-        listening = EventEmitter.once(server.listen(0, "127.0.0.1"), "listening");
-      }
+    /** Returns a URL that opens the notebook through this host's proxy. */
+    async open(file: string) {
+      listening ??= EventEmitter.once(server.listen(0, "127.0.0.1"), "listening");
       await listening;
       const address = server.address();
       if (!address || typeof address === "string") throw new Error("No debug port");
       origin = "http://127.0.0.1:" + address.port;
-      return origin + "/?" + new URLSearchParams({ file });
+      return origin + basePath + "/?" + new URLSearchParams({ file });
     },
     /** Replays retained entries after the given sequence number, then streams live traffic. */
     subscribe(res: NodeHttp.ServerResponse, after: number) {

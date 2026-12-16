@@ -9,7 +9,7 @@ import * as Vitest from "vite-plus/test";
 import { vi } from "vite-plus/test";
 
 import { startServer } from "../src/internal/managed.ts";
-import { createApi } from "../src/server.ts";
+import { createApi, type HostSummary } from "../src/server.ts";
 
 const root = NodeUrl.fileURLToPath(new URL(".", import.meta.url));
 const fixture = NodeUrl.fileURLToPath(
@@ -75,8 +75,11 @@ Vitest.test(
       "Content-Type": "application/json",
     };
     const raw = await (await fetch(origin + "/api/hosts", { headers })).text();
-    const hosts: { id: string; url: string }[] = JSON.parse(raw);
+    const hosts: HostSummary[] = JSON.parse(raw);
     Vitest.expect(hosts).toHaveLength(2);
+    Vitest.expect(hosts.filter((entry) => entry.debug)).toMatchObject([
+      { url: host.url },
+    ]);
     for (const token of [host.token, "existing-host-token"])
       Vitest.expect(raw).not.toContain(token);
     const base = `${origin}/api/hosts/${hosts.find((entry) => entry.url === host.url)!.id}`;

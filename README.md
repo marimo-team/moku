@@ -56,6 +56,30 @@ bun dev
 
 Open the authenticated link printed in the terminal.
 
+### Debug the native editor
+
+On the host started by `bun dev`, choose **Debug Host** from a notebook’s
+open menu. Moku opens the native marimo editor in a new tab and shows the
+debugger in the original tab.
+
+A local proxy forwards HTTP requests and responses between the editor and
+marimo. It also relays WebSocket messages. The debugger reads a separate
+stream of metadata from the proxy, so marimo’s host protocol stays unchanged.
+Only tabs opened through the proxy contribute to the log.
+
+Try interrupting a running cell. Filter by `op:runtime.interrupt kind:response`
+to see whether the host accepted the interrupt. Use `event:execution status:cancelled`
+to find the cancelled execution. Its request ID belongs to the original run.
+Select the ID to see related entries.
+
+Type `ev` and press Enter to complete `event:`, then choose a value.
+Filters match exactly. Use `kind:request,response` to match either kind.
+Plain words match parts of a field.
+
+The proxy keeps the last 2,000 entries in memory. It skips GET requests and
+WebSocket messages of 1 MiB or more. **Clear** resets the current view.
+Time travel rewinds the log without repeating notebook operations.
+
 ### Connect directly to a host
 
 Choose **Add host** in the launcher and enter the host API URL and its bearer token. Moku reads the catalog and opens notebooks directly from the browser. A bare origin uses `/api/marimo/v1`. You can also supply the full API URL for a host mounted under a path.

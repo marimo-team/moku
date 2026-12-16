@@ -2,11 +2,14 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react";
 import type { Plugin } from "@moku/plugin";
 import { Atom } from "effect/reactivity";
 import * as React from "react";
+import * as ReactRouter from "react-router";
 
 import { AddHost } from "./AddHost.tsx";
 import { HostNotebooks } from "./HostNotebooks.tsx";
 import { LauncherBar } from "./LauncherBar.tsx";
 import type * as Workspace from "./Workspace.ts";
+
+const HostDebugger = React.lazy(() => import("./HostDebugger.tsx"));
 
 export function Launcher({
   workspace,
@@ -25,6 +28,15 @@ export function Launcher({
       [workspace],
     ),
   );
+  const [query] = ReactRouter.useSearchParams();
+  const debugHostId = query.get("debugHost");
+  const connection = connections.find((host) => host.debug && host.id === debugHostId);
+  if (connection)
+    return (
+      <React.Suspense fallback={<main className="empty-state">Opening debugger…</main>}>
+        <HostDebugger host={connection} file={query.get("file")} />
+      </React.Suspense>
+    );
   return (
     <main className="catalog-page">
       <LauncherBar

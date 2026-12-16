@@ -9,26 +9,28 @@ import type * as Workspace from "./Workspace.ts";
 
 export function NotebookRow({
   notebook,
-  connectionId,
+  connection,
   views,
   workspace,
 }: {
   notebook: typeof Protocol.Notebook.Type;
-  connectionId: string;
+  connection: Workspace.Connection;
   views: readonly Plugin.RegisteredView[];
   workspace: Workspace.Interface;
 }) {
-  const target = { connectionId, notebookId: notebook.id };
+  const navigate = ReactRouter.useNavigate();
+  const target = { connectionId: connection.id, notebookId: notebook.id };
+  const file = notebook.path;
   const host = useOpenHost(workspace, target);
   const canOpen = notebook.operations.includes("notebook.open");
   return (
     <li>
-      <div className="notebook-row" title={notebook.path ?? notebook.name}>
+      <div className="notebook-row" title={file ?? notebook.name}>
         <span className="notebook-label">
           <span className="notebook-name">{notebook.name}</span>
           <span className="notebook-metadata">
-            <span className="notebook-path" title={notebook.path ?? notebook.id}>
-              {notebook.path ?? `Notebook ID: ${notebook.id}`}
+            <span className="notebook-path" title={file ?? notebook.id}>
+              {file ?? `Notebook ID: ${notebook.id}`}
             </span>
             {notebook.modified_at && (
               <time
@@ -62,6 +64,22 @@ export function NotebookRow({
             <Menu.Item disabled={!canOpen || host.pending} onSelect={() => host.open()}>
               {host.pending ? "Opening…" : "Host"} <span aria-hidden="true">↗</span>
             </Menu.Item>
+            {connection.debug && file && (
+              <Menu.Item
+                onSelect={() => {
+                  const query = new URLSearchParams({ file });
+                  window.open(
+                    `/api/hosts/${connection.id}/debug/open?${query}`,
+                    "_blank",
+                    "noopener",
+                  );
+                  query.set("debugHost", connection.id);
+                  void navigate(`/?${query}`);
+                }}
+              >
+                Debug Host <span aria-hidden="true">↗</span>
+              </Menu.Item>
+            )}
             {views.length > 0 && <Menu.Separator />}
             {views.map((view) => (
               <Menu.Item key={view.key} asChild>

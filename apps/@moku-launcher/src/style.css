@@ -33,6 +33,7 @@ select:focus-visible {
   outline-offset: 2px;
 }
 .catalog-page,
+.debug-page,
 .view-header {
   --launcher-ink: #393632;
   --launcher-muted: #7c7770;
@@ -44,7 +45,8 @@ select:focus-visible {
   font-family: "Inter Variable", -apple-system, BlinkMacSystemFont, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
-.catalog-page {
+.catalog-page,
+.debug-page {
   min-height: 100dvh;
   background: var(--launcher-canvas);
   color: var(--launcher-ink);
@@ -143,7 +145,7 @@ select:focus-visible {
   padding: 4px;
   font-size: 13px;
 }
-.open-menu [role="menuitem"] {
+.open-menu :is([role="menuitem"], [role="option"]) {
   display: flex;
   justify-content: space-between;
   gap: 12px;

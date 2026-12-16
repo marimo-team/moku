@@ -37,6 +37,8 @@ export const Connection = Schema.Struct({
   url: Schema.String,
   source: Schema.Literals(["local", "manual"]),
   pid: Schema.optionalKey(Schema.Number),
+  /** Present when the launcher can open the native editor through its tracing proxy. */
+  debug: Schema.optionalKey(Schema.Boolean),
 });
 export type Connection = typeof Connection.Type;
 /** Credentials for registering a host with the launcher proxy. */
